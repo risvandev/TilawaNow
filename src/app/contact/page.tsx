@@ -13,7 +13,7 @@ import { useSmartBack } from "@/hooks/use-smart-back";
 
 const Contact = () => {
   const navigate = useRouter();
-  const handleBack = useSmartBack("/home");
+  const handleBack = useSmartBack("/");
   const { toast } = useToast();
   const [formData, setFormData] = useState({
     name: "",

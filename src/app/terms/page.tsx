@@ -231,7 +231,7 @@ const sections: { title: string; content: React.ReactNode }[] = [
 ];
 
 const TermsConditions = () => {
-  const handleBack = useSmartBack("/home");
+  const handleBack = useSmartBack("/");
 
   return (
     <div className="min-h-screen bg-background pt-6 md:pt-32 pb-20 md:pb-40 selection:bg-primary/10">

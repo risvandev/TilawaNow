@@ -8,6 +8,7 @@ import { BookmarksProvider } from "@/contexts/BookmarksContext";
 import { ReadingTrackerProvider } from "@/contexts/ReadingTrackerContext";
 import { SidebarProvider } from "@/components/layout/AppSidebar";
 import GlobalAudioPlayer from "@/components/GlobalAudioPlayer";
+import { ListeningTracker } from "@/components/listen/ListeningTracker";
 import { GlobalPrefetch } from "@/components/GlobalPrefetch";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -78,6 +79,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
                               {children}
                           </SidebarProvider>
                           <GlobalAudioPlayer />
+                          <ListeningTracker />
                           <GlobalPrefetch />
                         </KhatmahProvider>
 

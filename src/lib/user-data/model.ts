@@ -26,6 +26,16 @@ export interface KhatmahProgress {
   last_read_at: string;
 }
 
+/** A surah listened to, and where playback reached. One entry per surah. */
+export interface ListeningEntry {
+  surah_id: number;
+  reciter_id: number;
+  verse_key: string;
+  listened_at: string;
+}
+
+export const MAX_LISTENING_ENTRIES = 50;
+
 export interface UserData {
   version: 1;
   name: string | null;
@@ -39,6 +49,8 @@ export interface UserData {
   lastActiveDate: string | null;
   khatmah: KhatmahProgress | null;
   lastReadAyah: string | null;
+  /** Newest first. */
+  listening: ListeningEntry[];
   /** Old accounts already copied to this device, so they aren't counted twice. */
   importedAccounts: string[];
 }
@@ -54,6 +66,7 @@ export const emptyUserData = (): UserData => ({
   lastActiveDate: null,
   khatmah: null,
   lastReadAyah: null,
+  listening: [],
   importedAccounts: [],
 });
 
@@ -88,6 +101,22 @@ export function recordVerseRead(data: UserData, surahId: number, verseKey: strin
     totalAyahsRead: data.totalAyahsRead + 1,
     lastActiveDate: at,
   };
+}
+
+export function recordListening(data: UserData, surahId: number, reciterId: number, verseKey: string, now = new Date()): UserData {
+  const current = data.listening[0];
+  if (current && current.surah_id === surahId && current.reciter_id === reciterId && current.verse_key === verseKey) return data;
+  return {
+    ...data,
+    listening: [
+      { surah_id: surahId, reciter_id: reciterId, verse_key: verseKey, listened_at: now.toISOString() },
+      ...data.listening.filter((entry) => entry.surah_id !== surahId),
+    ].slice(0, MAX_LISTENING_ENTRIES),
+  };
+}
+
+export function removeListening(data: UserData, surahId: number): UserData {
+  return { ...data, listening: data.listening.filter((entry) => entry.surah_id !== surahId) };
 }
 
 export const markId = (type: MarkType, surahId: number, ayahId: number | null) => `${type}:${surahId}:${ayahId ?? ""}`;
@@ -133,6 +162,12 @@ export function mergeUserData(local: UserData, incoming: UserData, { addTotals =
     return out;
   };
 
+  const listening = new Map<number, ListeningEntry>();
+  for (const entry of [...incoming.listening, ...local.listening]) {
+    const current = listening.get(entry.surah_id);
+    if (!current || entry.listened_at > current.listened_at) listening.set(entry.surah_id, entry);
+  }
+
   const khatmah = !local.khatmah ? incoming.khatmah
     : !incoming.khatmah ? local.khatmah
     : incoming.khatmah.last_read_at > local.khatmah.last_read_at ? incoming.khatmah : local.khatmah;
@@ -151,6 +186,9 @@ export function mergeUserData(local: UserData, incoming: UserData, { addTotals =
     khatmah,
     // What was read on this device is more recent than an old account.
     lastReadAyah: local.lastReadAyah ?? incoming.lastReadAyah,
+    listening: [...listening.values()]
+      .sort((a, b) => b.listened_at.localeCompare(a.listened_at))
+      .slice(0, MAX_LISTENING_ENTRIES),
     importedAccounts: [...new Set([...local.importedAccounts, ...incoming.importedAccounts])],
   };
 }
@@ -209,6 +247,17 @@ export function parseUserData(raw: unknown): UserData {
     data.khatmah = { surah_id: khatmah.surah_id, verse_key: khatmah.verse_key, last_read_at: khatmah.last_read_at };
   }
   data.lastReadAyah = isVerseKey(input.lastReadAyah) ? input.lastReadAyah : null;
+  if (Array.isArray(input.listening)) {
+    const seen = new Set<number>();
+    data.listening = input.listening.flatMap((e) => {
+      const entry = e as Record<string, unknown>;
+      const reciterId = entry?.reciter_id;
+      if (!isSurah(entry?.surah_id) || !Number.isInteger(reciterId) || (reciterId as number) < 1
+        || !isVerseKey(entry.verse_key) || !isTime(entry.listened_at) || seen.has(entry.surah_id)) return [];
+      seen.add(entry.surah_id);
+      return [{ surah_id: entry.surah_id, reciter_id: reciterId as number, verse_key: entry.verse_key, listened_at: entry.listened_at }];
+    }).slice(0, MAX_LISTENING_ENTRIES);
+  }
   if (Array.isArray(input.importedAccounts)) {
     data.importedAccounts = input.importedAccounts.filter((id): id is string => typeof id === "string").slice(0, 20);
   }

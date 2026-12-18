@@ -15,7 +15,8 @@ export default {
     extend: {
       fontFamily: {
         sans: ['Inter', 'system-ui', 'sans-serif'],
-        arabic: ['Amiri', 'serif'],
+        arabic: ['var(--font-amiri)', 'Amiri', 'serif'],
+        calligraphy: ['var(--font-ruqaa)', 'var(--font-amiri)', 'serif'],
       },
       colors: {
         border: "hsl(var(--border))",

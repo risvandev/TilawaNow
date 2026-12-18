@@ -42,7 +42,7 @@ type CurrencyCode = keyof typeof CURRENCY_CONFIG;
 
 export default function DonatePage() {
   const navigate = useRouter();
-  const handleBack = useSmartBack("/home");
+  const handleBack = useSmartBack("/");
   const { toast } = useToast();
 
   const [currency, setCurrency] = useState<CurrencyCode>("INR");
@@ -282,7 +282,7 @@ export default function DonatePage() {
 
             <div className="flex-1 flex justify-end">
               <Button
-                onClick={() => navigate.push("/home")}
+                onClick={() => navigate.push("/")}
                 variant="outline"
                 size="sm"
                 className="rounded-full border-border/40 bg-background/50 hover:bg-background"

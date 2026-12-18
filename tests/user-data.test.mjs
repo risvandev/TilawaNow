@@ -5,6 +5,7 @@ import {
   emptyUserData,
   mergeUserData,
   parseUserData,
+  recordListening,
   recordVerseRead,
   toggleMark,
 } from "../src/lib/user-data/model.ts";
@@ -99,4 +100,25 @@ test("malformed or hostile backup content is dropped", () => {
   assert.deepEqual(data.readingHistory, [{ surah_id: 5, verse_key: null, last_read_at: "2026-12-18T00:00:00Z" }]);
   assert.equal(data.khatmah, null);
   assert.deepEqual(parseUserData("nonsense"), emptyUserData());
+});
+
+test("listening keeps one entry per surah, newest first, and survives backup round trips", () => {
+  let data = emptyUserData();
+  data = recordListening(data, 18, 7, "18:1", at("2026-12-01T10:00:00Z"));
+  data = recordListening(data, 36, 7, "36:5", at("2026-12-01T11:00:00Z"));
+  data = recordListening(data, 18, 2, "18:40", at("2026-12-01T12:00:00Z"));
+  assert.deepEqual(data.listening.map((e) => [e.surah_id, e.reciter_id, e.verse_key]), [[18, 2, "18:40"], [36, 7, "36:5"]]);
+
+  const same = recordListening(data, 18, 2, "18:40", at("2026-12-01T13:00:00Z"));
+  assert.equal(same, data, "repeating the current position changes nothing");
+
+  const restored = parseUserData(JSON.parse(JSON.stringify(data)));
+  assert.deepEqual(restored.listening, data.listening);
+  assert.deepEqual(mergeUserData(data, restored).listening, data.listening);
+
+  const older = recordListening(emptyUserData(), 36, 9, "36:80", at("2026-11-01T00:00:00Z"));
+  assert.equal(mergeUserData(data, older).listening.find((e) => e.surah_id === 36).verse_key, "36:5");
+
+  const hostile = parseUserData({ listening: [{ surah_id: 999, reciter_id: 7, verse_key: "1:1", listened_at: "2026-01-01" }, { surah_id: 2, reciter_id: "x", verse_key: "2:1", listened_at: "2026-01-01" }, "nope"] });
+  assert.deepEqual(hostile.listening, []);
 });

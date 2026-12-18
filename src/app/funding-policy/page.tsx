@@ -8,7 +8,7 @@ import { useSmartBack } from "@/hooks/use-smart-back";
 
 const FundingPolicy = () => {
   const router = useRouter();
-  const handleBack = useSmartBack("/home");
+  const handleBack = useSmartBack("/");
   const [showRazorpayPolicy, setShowRazorpayPolicy] = useState(false);
 
   const sections = [

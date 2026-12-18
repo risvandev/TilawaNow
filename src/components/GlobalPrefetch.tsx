@@ -15,7 +15,7 @@ export function GlobalPrefetch() {
 
   useEffect(() => {
     // 1. Prefetch core routes for instant navigation
-    const coreRoutes = ["/home", "/read", "/dashboard", "/ai", "/settings"];
+    const coreRoutes = ["/", "/library", "/read", "/downloads", "/ai"];
     coreRoutes.forEach(route => prefetchRoute(route));
 
     // 2. Prefetch data for the most popular Surahs

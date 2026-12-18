@@ -252,7 +252,7 @@ export async function downloadSurah(
       onProgress({ done: ++done, total, bytes });
     });
 
-    await cacheAppShell(cache, ["/read", `/read/${surahId}`, "/downloads"], signal);
+    await cacheAppShell(cache, ["/", "/read", `/read/${surahId}`, "/downloads", "/library"], signal);
 
     const record: DownloadRecord = {
       id: downloadId(surahId, reciterId),

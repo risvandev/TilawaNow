@@ -26,6 +26,10 @@ import { cn } from "@/lib/utils";
 import ProgressBar from "./ProgressBar";
 import PlayerQueue from "./PlayerQueue";
 import { usePipPlayer } from "@/hooks/usePipPlayer";
+import { useRouter } from "next/navigation";
+import { SurahCover } from "@/components/listen/SurahCover";
+import { reciterFromAudioUrl } from "@/lib/listen";
+import { getReciterShortName } from "@/lib/quran-api";
 
 const FullPlayer: React.FC = () => {
     const {
@@ -56,6 +60,7 @@ const FullPlayer: React.FC = () => {
     } = useAudioPlayer();
 
     const { openPip, closePip, isPipOpen } = usePipPlayer();
+    const router = useRouter();
     const [showQueue, setShowQueue] = React.useState(false);
 
     // Scroll lock and Fullscreen cleanup logic
@@ -80,12 +85,14 @@ const FullPlayer: React.FC = () => {
 
 
     if (!currentVerseKey || !currentSurah) return null;
+    const verseNumber = Number(currentVerseKey.split(":")[1]);
+    const reciterId = reciterFromAudioUrl(currentVerse?.audio?.url);
 
 
     return (
         <Dialog open={isFullPlayerOpen} onOpenChange={setFullPlayerOpen}>
             <DialogContent
-                className="fixed inset-0 h-screen w-screen z-[200] bg-background/100 backdrop-blur-3xl border-none outline-none rounded-none p-0 flex flex-col translate-x-0 translate-y-0 left-0 top-0 max-w-none duration-300 ease-in-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 [&>button]:hidden"
+                className="fixed inset-0 h-dvh w-screen z-[1000] bg-background/100 backdrop-blur-3xl border-none outline-none rounded-none p-0 flex flex-col translate-x-0 translate-y-0 left-0 top-0 max-w-none duration-300 ease-in-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 [&>button]:hidden"
                 aria-describedby={undefined}
             >
 
@@ -103,9 +110,7 @@ const FullPlayer: React.FC = () => {
                             <ChevronDown className="w-4 h-4" />
                             <span className="text-xs">Collapse</span>
                         </Button>
-                        <span className="text-[10px] text-muted-foreground/50 uppercase tracking-widest font-semibold">
-                            Now Playing
-                        </span>
+                        <span className="text-sm text-muted-foreground">Now playing</span>
                         <Button
                             variant="ghost"
                             size="icon"
@@ -117,30 +122,29 @@ const FullPlayer: React.FC = () => {
                     </div>
 
                     <div className="flex-1 overflow-y-auto px-6 py-6 flex flex-col items-center">
-                        {/* Surah Header - Click to scroll to ayah */}
-                        <div 
-                            className="text-center mb-6 cursor-pointer group"
+                        {/* Cover and title; opens the reader at this verse. */}
+                        <button
+                            type="button"
+                            className="w-full max-w-md text-center mb-8 rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             onClick={() => {
-                                window.dispatchEvent(new CustomEvent('scroll-to-ayah', { 
-                                    detail: { verseKey: currentVerseKey } 
-                                }));
-                                setFullPlayerOpen(false); // Collapse to show the verse
+                                const [s, v] = currentVerseKey.split(":");
+                                setFullPlayerOpen(false);
+                                if (window.location.pathname === `/read/${s}`) {
+                                    window.dispatchEvent(new CustomEvent('scroll-to-ayah', { detail: { verseKey: currentVerseKey } }));
+                                } else {
+                                    router.push(`/read/${s}?verse=${Math.max(1, Number(v))}`);
+                                }
                             }}
                         >
-                            <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center font-bold text-primary text-xl mx-auto mb-3 ring-1 ring-primary/20 shadow-lg shadow-primary/10 group-hover:bg-primary/20 group-hover:ring-primary/40 transition-all">
-                                {currentSurah.id}
-                            </div>
-                            <h2 className="font-arabic text-2xl md:text-3xl text-foreground mb-1 group-hover:text-primary transition-colors">
-                                سورة {currentSurah.name_arabic}
+                            <SurahCover surah={currentSurah} size="lg" className="aspect-video w-full rounded-2xl mb-5" />
+                            <h2 className="text-2xl font-bold tracking-tight text-foreground">
+                                {currentSurah.name_simple}
                             </h2>
-                            <p className="text-sm text-muted-foreground font-medium">
-                                {currentSurah.name_simple} • {currentSurah.translated_name.name}
+                            <p className="text-sm text-muted-foreground mt-1">
+                                {reciterId ? `${getReciterShortName(reciterId)}, ` : ""}
+                                {verseNumber === 0 ? "Bismillah" : `verse ${verseNumber} of ${currentSurah.verses_count}`}
                             </p>
-                            <p className="text-xs text-primary/70 font-semibold mt-1">
-                                Verse {currentVerseKey.split(":")[1]}
-                            </p>
-                        </div>
-
+                        </button>
                         {/* Current Ayah Display */}
                         <div className="w-full max-w-3xl mx-auto mb-8">
 
