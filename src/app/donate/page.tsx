@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Heart, ChevronLeft, ChevronDown, Loader2, Coffee, Server, Sparkles } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Footer } from "@/components/layout/Footer";
-import { useAuth } from "@/contexts/AuthContext";
+import { getUserData } from "@/lib/user-data/store";
 import { Logo } from "@/components/Logo";
 import { useSmartBack } from "@/hooks/use-smart-back";
 
@@ -44,7 +44,6 @@ export default function DonatePage() {
   const navigate = useRouter();
   const handleBack = useSmartBack("/home");
   const { toast } = useToast();
-  const { user } = useAuth();
 
   const [currency, setCurrency] = useState<CurrencyCode>("INR");
   const [donationType, setDonationType] = useState<"monthly" | "one-time">("one-time");
@@ -155,8 +154,7 @@ export default function DonatePage() {
         name: "TilawaNow",
         description: donationType === "monthly" ? "Monthly Subscription Support" : "Support TilawaNow",
         prefill: {
-          name: user?.user_metadata?.name || "",
-          email: user?.email || "",
+          name: getUserData().name || "",
         },
         theme: {
           color: "#02042B",
@@ -282,18 +280,15 @@ export default function DonatePage() {
               <Link href="/contact" className="hover:text-foreground transition-colors">Contact</Link>
             </nav>
 
-            {/* Right: Sign In */}
             <div className="flex-1 flex justify-end">
-              {!user && (
-                <Button
-                  onClick={() => navigate.push("/account")}
-                  variant="outline"
-                  size="sm"
-                  className="rounded-full border-border/40 bg-background/50 hover:bg-background"
-                >
-                  Account
-                </Button>
-              )}
+              <Button
+                onClick={() => navigate.push("/home")}
+                variant="outline"
+                size="sm"
+                className="rounded-full border-border/40 bg-background/50 hover:bg-background"
+              >
+                Open app
+              </Button>
             </div>
           </div>
         </div>

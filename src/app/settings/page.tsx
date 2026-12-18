@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
-import { supabase } from "@/lib/supabase";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -12,7 +11,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Input } from "@/components/ui/input";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -26,12 +24,11 @@ import {
 } from "@/components/ui/alert-dialog";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Settings as SettingsIcon, Moon, Sun, Globe, User, Bell, BookOpen, Volume2, Play, Loader2, Square, ChevronLeft, ChevronRight, ChevronDown, Pencil, Check, X, Heart, HelpCircle, Mail, Users, Instagram } from "lucide-react";
+import { Settings as SettingsIcon, Moon, Sun, User, BookOpen, Volume2, Play, Loader2, Square, ChevronLeft, ChevronRight, ChevronDown, Heart, HelpCircle, Mail, Users, Instagram } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useToast } from "@/hooks/use-toast";
 import { getTranslationsByLanguage, AVAILABLE_RECITERS, AVAILABLE_TRANSLATIONS, AVAILABLE_WBW_LANGUAGES } from "@/lib/quran-api";
-import { useAuth } from "@/contexts/AuthContext";
-import { RestrictedAccess } from "@/components/auth/RestrictedAccess";
+import { YourDataPanel } from "@/components/settings/YourDataPanel";
 
 declare global {
   interface Window {
@@ -40,7 +37,6 @@ declare global {
 }
 
 const Settings = () => {
-  const { user, signOut } = useAuth();
   const { toast } = useToast();
   const navigate = useRouter();
   const { theme, setTheme } = useTheme();
@@ -79,20 +75,10 @@ const Settings = () => {
   // Removed Donate Dialog State and Razorpay logic in favor of /donate page
 
 
-  // Profile Edit State
-  const [editingName, setEditingName] = useState(false);
-  const [newName, setNewName] = useState("");
-
   useEffect(() => {
     // Always load local settings first for settings not stored in Supabase
     // (like wbwLanguage, showTransliteration, tafsirId, reminderTime)
     loadLocalSettings();
-
-    if (!user) {
-      return;
-    }
-
-    // Settings are fully managed via local storage and next-themes now.
 
     // Cleanup test audio on unmount
     return () => {
@@ -101,7 +87,7 @@ const Settings = () => {
         window.testAudioInstance = null;
       }
     };
-  }, [user]);
+  }, []);
 
   const loadLocalSettings = () => {
     // Load reciter preference
@@ -165,53 +151,9 @@ const Settings = () => {
 
 
 
-  const handleUpdateProfileName = async () => {
-    if (!user || !newName.trim()) return;
-
-    try {
-      // 1. Update Auth Metadata (for session/navbar)
-      const { error: authError } = await supabase.auth.updateUser({
-        data: { full_name: newName }
-      });
-
-      if (authError) throw authError;
-
-      // 2. Update Public Profile (for database persistence)
-      const { error: profileError } = await supabase
-        .from('profiles')
-        .update({ full_name: newName })
-        .eq('id', user.id);
-
-      if (profileError) throw profileError;
-
-      setEditingName(false);
-      toast({
-        title: "Profile Updated",
-        description: "Your name has been updated successfully.",
-      });
-    } catch (error) {
-      console.error("Error updating profile:", error);
-      toast({
-        variant: "destructive",
-        title: "Update Failed",
-        description: "Could not update your profile name.",
-      });
-    }
-  };
-
   const handleDonate = () => {
     navigate.push("/donate");
   };
-
-  if (!user) {
-    return (
-      <RestrictedAccess
-        title="Settings Restricted"
-        description="Sign in to customize your experience and save preferences."
-        icon={SettingsIcon}
-      />
-    );
-  }
 
   return (
     <div className="relative flex-1 min-h-[calc(100vh-4rem)] md:min-h-screen overflow-x-hidden pb-32 md:pb-0">
@@ -243,7 +185,7 @@ const Settings = () => {
           ) : (
             <div>
               <h1 className="text-xl font-bold text-foreground capitalize">
-                {activeTab === "notifications" ? "Notification" : activeTab} Settings
+                {activeTab === "profile" ? "Your data" : `${activeTab} Settings`}
               </h1>
             </div>
           )}
@@ -318,7 +260,7 @@ const Settings = () => {
                   <div className="p-1.5 bg-primary/5 rounded-md text-primary group-hover:bg-primary/10 transition-colors">
                     <User className="w-4 h-4" />
                   </div>
-                  <span className="font-medium text-sm text-foreground">Profile</span>
+                  <span className="font-medium text-sm text-foreground">Your data</span>
                 </div>
                 <ChevronRight className="w-4 h-4 text-muted-foreground" />
               </button>
@@ -394,7 +336,7 @@ const Settings = () => {
                 className="w-full justify-start gap-3 px-4 py-3 data-[state=active]:bg-primary/20 data-[state=active]:text-primary data-[state=active]:shadow-sm rounded-xl transition-all border border-transparent data-[state=active]:border-primary/20 hover:bg-white/5"
               >
                 <User className="w-4 h-4" />
-                Profile
+                Your data
               </TabsTrigger>
             </TabsList>
 
@@ -767,89 +709,7 @@ const Settings = () => {
 
               {/* Profile Tab */}
               <TabsContent value="profile" className="mt-0 space-y-6 animate-fade-in">
-                <div className="bg-white/[0.02] border border-white/5 rounded-2xl p-6 shadow-sm relative overflow-hidden hover:bg-white/[0.04] transition-colors duration-300">
-                  <h2 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-                    <User className="w-5 h-5" />
-                    Profile
-                  </h2>
-                  {user ? (
-                    <div className="space-y-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                          <User className="w-5 h-5 text-primary" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          {editingName ? (
-                            <div className="flex items-center gap-2">
-                              <Input
-                                value={newName}
-                                onChange={(e) => setNewName(e.target.value)}
-                                className="h-8 max-w-[200px] bg-black/20 backdrop-blur-md border-white/10 focus-visible:ring-primary/30 hover:bg-black/30 transition-colors"
-                              />
-                              <Button size="icon" variant="ghost" className="h-8 w-8 text-green-500 hover:text-green-600 hover:bg-green-500/10" onClick={handleUpdateProfileName}>
-                                <Check className="w-4 h-4" />
-                              </Button>
-                              <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10" onClick={() => {
-                                setEditingName(false);
-                                setNewName(user.user_metadata.full_name || "");
-                              }}>
-                                <X className="w-4 h-4" />
-                              </Button>
-                            </div>
-                          ) : (
-                            <div className="flex items-center gap-2 group">
-                              <p className="font-medium text-foreground truncate">
-                                {newName || user.user_metadata.full_name || "User"}
-                              </p>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-primary"
-                                onClick={() => {
-                                  setNewName(user.user_metadata.full_name || "");
-                                  setEditingName(true);
-                                }}
-                              >
-                                <Pencil className="w-3 h-3" />
-                              </Button>
-                            </div>
-                          )}
-                          <p className="text-sm text-muted-foreground truncate">{user.email}</p>
-                        </div>
-                      </div>
-                      <AlertDialog>
-                        <AlertDialogTrigger asChild>
-                          <Button variant="outline" className="w-full text-destructive hover:text-destructive">
-                            Sign Out
-                          </Button>
-                        </AlertDialogTrigger>
-                        <AlertDialogContent>
-                          <AlertDialogHeader>
-                            <AlertDialogTitle>Sign Out</AlertDialogTitle>
-                            <AlertDialogDescription>
-                              Are you sure you want to sign out? You will need to log in again to access personalized features.
-                            </AlertDialogDescription>
-                          </AlertDialogHeader>
-                          <AlertDialogFooter>
-                            <AlertDialogCancel>Cancel</AlertDialogCancel>
-                            <AlertDialogAction onClick={() => signOut()} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-                              Sign Out
-                            </AlertDialogAction>
-                          </AlertDialogFooter>
-                        </AlertDialogContent>
-                      </AlertDialog>
-                    </div>
-                  ) : (
-                    <>
-                      <p className="text-muted-foreground text-sm mb-4">
-                        Sign in to save your reading progress across devices and unlock personalized features.
-                      </p>
-                      <Button variant="outline" className="w-full" asChild>
-                        <a href="/login">Sign In</a>
-                      </Button>
-                    </>
-                  )}
-                </div>
+                <YourDataPanel />
 
                 {/* Support / Donate Section */}
                 <div className="bg-pink-500/5 border border-pink-500/20 rounded-2xl p-6 shadow-sm relative overflow-hidden hover:bg-pink-500/10 transition-colors duration-300">

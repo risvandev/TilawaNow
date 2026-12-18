@@ -7,9 +7,8 @@ import { Button } from "@/components/ui/button";
 import { BookOpen, ChevronRight, User, Settings, Play, Pause, Loader2, RotateCcw, Activity, ArrowUpRight, Sparkles } from "lucide-react";
 import { POPULAR_SURAHS } from "@/lib/quran-api";
 import { Footer } from "@/components/layout/Footer";
-import { useAuth } from "@/contexts/AuthContext";
-import { InviteDialog } from "@/components/InviteDialog";
-import { supabase } from "@/lib/supabase";
+import { useLastRead } from "@/hooks/use-quran-queries";
+import { useUserData } from "@/lib/user-data/store";
 
 import { useBookmarks } from "@/contexts/BookmarksContext";
 import { useKhatmah } from "@/contexts/KhatmahContext";
@@ -18,9 +17,9 @@ import { usePrefetch } from "@/hooks/use-prefetch";
 import { cn } from "@/lib/utils";
 
 const Home = () => {
-  const { user } = useAuth();
+  const { name } = useUserData();
   const { prefetchRoute, prefetchSurahData } = usePrefetch();
-  const [readingProfile, setReadingProfile] = useState<{ last_read_surah: number; last_read_ayah: number } | null>(null);
+  const readingProfile = useLastRead();
   const navigate = useRouter();
   const { dailyActivity } = useBookmarks();
   const { isKhatmahActive, currentProgress, isLoading, startKhatmah, stopKhatmah, restartKhatmah } = useKhatmah();
@@ -40,30 +39,13 @@ const Home = () => {
     else setGreeting("Good night");
   }, []);
 
+  // Warm up the surah to continue so it opens instantly.
   useEffect(() => {
-    const fetchReadingProfile = async () => {
-      if (!user) return;
-      const { data } = await supabase
-        .from("profiles")
-        .select("last_read_ayah")
-        .eq("id", user.id)
-        .maybeSingle();
-
-      if (data && data.last_read_ayah) {
-        const [surahStr, ayahStr] = data.last_read_ayah.split(':');
-        const surahId = parseInt(surahStr);
-        const ayahId = parseInt(ayahStr);
-        setReadingProfile({
-          last_read_surah: surahId,
-          last_read_ayah: ayahId
-        });
-        // Pre-fetch surah data and route in background for instant transition
-        prefetchSurahData(surahId);
-        prefetchRoute(`/read/${surahId}?verse=${ayahId}&play=true`);
-      }
-    };
-    fetchReadingProfile();
-  }, [user, prefetchRoute, prefetchSurahData]);
+    if (!readingProfile) return;
+    const { last_read_surah: surahId, last_read_ayah: ayahId } = readingProfile;
+    prefetchSurahData(surahId);
+    prefetchRoute(`/read/${surahId}?verse=${ayahId}&play=true`);
+  }, [readingProfile, prefetchRoute, prefetchSurahData]);
 
   // Premium Mac Glass Class
   const glassPanelClass = "md:bg-secondary/40 md:backdrop-blur-3xl md:border md:border-white/[0.08] md:shadow-2xl md:shadow-black/40 md:rounded-[2rem] md:p-6 p-4 border-none bg-transparent rounded-none relative transition-all duration-500 group md:hover:bg-secondary/50 md:hover:border-white/[0.12]";
@@ -85,29 +67,17 @@ const Home = () => {
               {greeting}
             </p>
             <h1 className="text-xl md:text-5xl font-extrabold tracking-tight md:tracking-tighter text-foreground drop-shadow-sm">
-              {user ? (user.user_metadata?.full_name?.split(' ')[0] || 'Friend') : 'Guest'}
+              {name?.split(' ')[0] || 'Friend'}
             </h1>
           </div>
 
           <div className="flex items-center gap-2 md:gap-3">
-            {user ? (
-              <>
-                <InviteDialog />
-                <Button asChild variant="outline" size="icon" className="w-10 h-10 md:w-auto md:h-10 md:px-4 rounded-full md:rounded-xl border-white/10 bg-secondary/40 backdrop-blur-xl hover:bg-white/10 hover:border-white/20 transition-all text-xs font-semibold tracking-wide shadow-lg shrink-0">
-                  <Link href="/settings" className="flex items-center justify-center md:gap-2">
-                    <User className="w-4 h-4" />
-                    <span className="hidden md:inline">Profile</span>
-                  </Link>
-                </Button>
-              </>
-            ) : (
-              <>
-                <InviteDialog />
-                <Button asChild variant="hero" size="sm" className="h-10 rounded-full md:rounded-xl shadow-primary/20 shrink-0">
-                  <Link href="/account">Account</Link>
-                </Button>
-              </>
-            )}
+            <Button asChild variant="outline" size="icon" className="w-10 h-10 md:w-auto md:h-10 md:px-4 rounded-full md:rounded-xl border-white/10 bg-secondary/40 backdrop-blur-xl hover:bg-white/10 hover:border-white/20 transition-all text-xs font-semibold tracking-wide shadow-lg shrink-0">
+              <Link href="/settings?tab=profile" className="flex items-center justify-center md:gap-2">
+                <User className="w-4 h-4" />
+                <span className="hidden md:inline">Your data</span>
+              </Link>
+            </Button>
           </div>
         </div>
 

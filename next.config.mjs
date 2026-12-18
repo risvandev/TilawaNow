@@ -35,6 +35,15 @@ const nextConfig = {
     // Re-enabled for production readiness
     ignoreBuildErrors: false, 
   },
+  // Accounts and the leaderboard were removed; keep old links working.
+  async redirects() {
+    return [
+      { source: "/account", destination: "/import", permanent: false },
+      { source: "/login", destination: "/import", permanent: false },
+      { source: "/reset-password", destination: "/import", permanent: false },
+      { source: "/leaderboard", destination: "/dashboard", permanent: false },
+    ];
+  },
   async headers() {
     return [
       {

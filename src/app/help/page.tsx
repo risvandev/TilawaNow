@@ -21,8 +21,6 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { useRouter } from "next/navigation";
-import { useAuth } from "@/contexts/AuthContext";
-import { RestrictedAccess } from "@/components/auth/RestrictedAccess";
 import { Footer } from "@/components/layout/Footer";
 import { cn } from "@/lib/utils";
 
@@ -35,7 +33,12 @@ const faqs = [
   {
     question: "Do I need to create an account?",
     answer:
-      "No! You can read, listen, and view translations without any account. Creating an account is only needed if you want to track your reading progress and sync across devices.",
+      "No. TilawaNow has no accounts. Everything, including your progress, streak, marks and Khatmah, is saved in your browser on this device. To keep it safe or move it to another device, use Settings → Your data → Download backup. If you used an account before, open Settings → Your data → Bring my data to this device.",
+  },
+  {
+    question: "Can I read and listen offline?",
+    answer:
+      "Yes. Tap Download at the top of any surah, or open Downloads from the sidebar. Saved surahs keep their Arabic text, translation and recitation, and work without internet.",
   },
   {
     question: "How do I listen to Quran recitation?",
@@ -60,7 +63,7 @@ const faqs = [
   {
     question: "Can I track my reading progress?",
     answer:
-      "Yes! The Dashboard shows your reading statistics including ayahs read and your current reading streak. Your progress is saved locally, or you can sign in to sync across devices.",
+      "Yes! The Dashboard shows your reading statistics including ayahs read and your current reading streak. Your progress is saved on this device; download a backup from Settings → Your data to keep it safe.",
   },
   {
     question: "Which reciters are available?",
@@ -97,10 +100,15 @@ PRINCIPLE: You are a Technical Guide, not a Sheikh. Do not interpret the Quran. 
   3. **Community Settings Tab**:
      - *WhatsApp Group*: Join the "TilawaNow Family" main WhatsApp community group chat.
      - *Instagram*: Follow the official Instagram profile @tilawanow for graphics and visual verses.
-  4. **Profile Settings Tab**:
-     - *Edit Profile Name*: Edit full name by clicking the pencil icon next to the name. Saved directly to the user profile database.
-     - *Sign Out*: Sign out of the active user session.
+  4. **Your Data Tab**:
+     - TilawaNow has NO accounts and no sign-in. Progress, streaks, marks, Khatmah and name are saved only in this browser on this device.
+     - *Your name*: Set the name used for greetings.
+     - *Download backup / Restore from backup*: The way to keep data safe or move it to another device.
+     - *Had an account before?*: Users of the old account system can copy their saved data to this device once via [[NAVIGATE:/import]].
+     - *Clear all my data*: Deletes progress from this device.
      - *Support Us*: Link to the voluntary donation page.
+- **Downloads**:
+  - Accessible via [[NAVIGATE:/downloads]]. Save surahs (text, translation and recitation audio) to read and listen offline. Each surah page also has a Download button.
 - **Read Quran (📖)**:
   - Accessible via [[NAVIGATE:/read]]. Actions include audio play, translation toggle, and word-by-word meaning lookup. "Meaning Mode" simplifies the view to keep readers distraction-free.
 - **Dashboard (📊)**:
@@ -172,7 +180,6 @@ const MessageWithOffers = ({ content, onNavigate }: { content: string, onNavigat
 
 
 const HelpSupport = () => {
-  const { user } = useAuth();
   const navigate = useRouter();
   const { toast } = useToast();
   const [searchQuery, setSearchQuery] = useState("");
@@ -186,16 +193,6 @@ const HelpSupport = () => {
   ]);
   const [chatInput, setChatInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-
-  if (!user) {
-    return (
-      <RestrictedAccess
-        title="Support Restricted"
-        description="Sign in to access personalized support and AI assistance."
-        icon={HelpCircle}
-      />
-    );
-  }
 
   const filteredFaqs = faqs.filter(
     (faq) =>

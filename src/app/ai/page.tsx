@@ -35,8 +35,6 @@ import {
   getToolStatusMessage
 } from "@/lib/ai-service";
 import { useToast } from "@/hooks/use-toast";
-import { useAuth } from "@/contexts/AuthContext";
-import { RestrictedAccess } from "@/components/auth/RestrictedAccess";
 import { useAICompanion } from "@/contexts/AICompanionContext";
 import {
   Tooltip,
@@ -222,7 +220,6 @@ ChatMessageList.displayName = "ChatMessageList";
 const AIAssistance = () => {
   const router = useRouter();
   const { toast } = useToast();
-  const { user } = useAuth();
   const { currentContext, userAIMemory } = useAICompanion();
 
   // AI Modes & State
@@ -361,7 +358,7 @@ const AIAssistance = () => {
     if (list.firstElementChild) observer.observe(list.firstElementChild);
     pinLatest();
     return () => observer.disconnect();
-  }, [mounted, user, showOnboarding, hasConversation]);
+  }, [mounted, showOnboarding, hasConversation]);
 
   // Handle Text Selection for Contextual Follow-up
   useEffect(() => {
@@ -546,16 +543,6 @@ const AIAssistance = () => {
   };
 
   if (!mounted) return null;
-
-  if (!user) {
-    return (
-      <RestrictedAccess
-        title="AI Chat Restricted"
-        description="Get explanations, meanings, and guidance while reading."
-        icon={Sparkles}
-      />
-    );
-  }
 
   return (
     <TooltipProvider>

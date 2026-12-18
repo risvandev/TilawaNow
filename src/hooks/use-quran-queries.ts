@@ -1,11 +1,12 @@
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { 
   fetchSurahs, 
   fetchVerses, 
   fetchChapterVerseAudios,
   getPreferredReciterId,
-  fetchUserReadingProfile
 } from "@/lib/quran-api";
+import { useUserData } from "@/lib/user-data/store";
 
 // Cache keys
 export const QURAN_KEYS = {
@@ -13,7 +14,6 @@ export const QURAN_KEYS = {
   surah: (id: number) => ["surah", id] as const,
   verses: (id: number, transId: number, script: string, wbw: string) => ["verses", id, transId, script, wbw] as const,
   audios: (id: number, reciterId: number) => ["audios", id, reciterId] as const,
-  profile: (userId: string) => ["profile", userId] as const,
 };
 
 /**
@@ -75,13 +75,13 @@ export function usePriorityAudios(surahId: number) {
 }
 
 /**
- * Hook to fetch the user reading profile (last surah/ayah)
+ * Where the reader last was (surah and ayah), saved on this device.
  */
-export function useUserReadingProfile(userId: string | undefined) {
-  return useQuery({
-    queryKey: QURAN_KEYS.profile(userId || ""),
-    queryFn: () => fetchUserReadingProfile(userId!),
-    enabled: !!userId,
-    staleTime: 1000 * 60, // 1 minute
-  });
+export function useLastRead(): { last_read_surah: number; last_read_ayah: number } | null {
+  const { lastReadAyah } = useUserData();
+  return useMemo(() => {
+    if (!lastReadAyah) return null;
+    const [surah, ayah] = lastReadAyah.split(":").map(Number);
+    return surah ? { last_read_surah: surah, last_read_ayah: ayah || 1 } : null;
+  }, [lastReadAyah]);
 }

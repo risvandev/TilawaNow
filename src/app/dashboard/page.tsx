@@ -19,9 +19,7 @@ import {
   Loader2,
   RotateCcw,
   ArrowUpRight,
-  RefreshCw
 } from "lucide-react";
-import { RestrictedAccess } from "@/components/auth/RestrictedAccess";
 import { QURAN_STATS } from "@/lib/quran-api";
 import { usePrefetch } from "@/hooks/use-prefetch";
 import {
@@ -32,11 +30,10 @@ import {
   ResponsiveContainer,
   CartesianGrid
 } from "recharts";
-import { useAuth } from "@/contexts/AuthContext";
+import { useUserData } from "@/lib/user-data/store";
 import { useBookmarks } from "@/contexts/BookmarksContext";
 import { useKhatmah } from "@/contexts/KhatmahContext";
 import { useAudioPlayer } from "@/contexts/AudioPlayerContext";
-import { supabase } from "@/lib/supabase";
 import { useSurahs } from "@/hooks/use-quran-queries";
 
 const CustomXAxisTick = (props: any) => {
@@ -59,7 +56,7 @@ const CustomXAxisTick = (props: any) => {
 };
 
 const Dashboard = () => {
-  const { user, loading } = useAuth();
+  const { name } = useUserData();
   const { prefetchRoute, prefetchSurahData } = usePrefetch();
   const navigate = useRouter();
   const { readingHistory, userStats, dailyActivity } = useBookmarks();
@@ -129,7 +126,7 @@ const Dashboard = () => {
   const [suggestion, setSuggestion] = useState<{ type: 'unread' | 'popular', title: string, subtitle: string, link: string } | null>(null);
 
   useEffect(() => {
-    if (!user || allSurahs.length === 0) return;
+    if (allSurahs.length === 0) return;
 
     if (readingHistory.length > 0) {
       const latest = readingHistory[0];
@@ -158,25 +155,7 @@ const Dashboard = () => {
         });
       }
     }
-  }, [user, readingHistory, allSurahs]);
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen bg-background">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-      </div>
-    )
-  }
-
-  if (!user) {
-    return (
-      <RestrictedAccess 
-        title="Dashboard Restricted"
-        description="Sign in to track your reading progress and save bookmarks."
-        icon={BookOpen}
-      />
-    );
-  }
+  }, [readingHistory, allSurahs]);
 
   return (
     <div className="relative w-full bg-background overflow-x-clip font-sans md:pb-8">
@@ -196,7 +175,7 @@ const Dashboard = () => {
               <span className="hidden md:inline">Welcome back,</span>
             </p>
             <h1 className="text-xl md:text-5xl font-extrabold tracking-tight md:tracking-tighter text-foreground drop-shadow-sm">
-              {user.user_metadata?.full_name?.split(' ')[0] || 'Friend'}
+              {name?.split(' ')[0] || 'Friend'}
             </h1>
             <p className="hidden md:block text-sm md:text-base text-muted-foreground/80 font-medium tracking-wide mt-1">
               Your spiritual journey continues.
@@ -210,19 +189,6 @@ const Dashboard = () => {
                 <Flame className="w-3 h-3" /> {currentStreak} days
               </span>
             </div>
-            <Button 
-              variant="outline" 
-              size="icon" 
-              onClick={() => {
-                // Clear session cache to force hard fetch
-                sessionStorage.removeItem(`user_data_${user.id}`);
-                window.location.reload();
-              }}
-              className="w-10 h-10 md:h-12 md:w-12 rounded-full md:rounded-xl border-white/10 bg-secondary/40 backdrop-blur-xl hover:bg-white/10 hover:border-white/20 transition-all shadow-lg shrink-0 group/refresh"
-              title="Refresh Stats"
-            >
-              <RefreshCw className="w-4 h-4 md:w-5 md:h-5 group-hover/refresh:rotate-180 transition-transform duration-500" />
-            </Button>
             <Button asChild variant="outline" size="icon" className="w-10 h-10 md:h-12 md:w-12 rounded-full md:rounded-xl border-white/10 bg-secondary/40 backdrop-blur-xl hover:bg-white/10 hover:border-white/20 transition-all shadow-lg shrink-0">
               <Link href="/settings">
                 <Settings className="w-4 h-4 md:w-5 md:h-5" />
@@ -478,9 +444,6 @@ const Dashboard = () => {
                    style={{ width: `${Math.min(100, (userStats.totalActiveDays / (userStats.totalActiveDays < 7 ? 7 : userStats.totalActiveDays < 30 ? 30 : userStats.totalActiveDays < 100 ? 100 : 365)) * 100)}%` }}
                  />
                </div>
-               <Link href="/leaderboard" className="flex items-center justify-center w-full py-2.5 rounded-2xl bg-white/[0.06] border border-white/10 text-sm font-bold text-foreground hover:bg-white/10 transition-all">
-                 View Community Leaderboard
-               </Link>
              </div>
            </div>
 
@@ -491,9 +454,6 @@ const Dashboard = () => {
                   <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-0.5">Milestones</p>
                   <h3 className="text-lg font-bold text-foreground tracking-tight">Achievements</h3>
                 </div>
-                <Link href="/leaderboard" className="hidden md:flex items-center justify-center px-5 py-2.5 rounded-xl bg-white/[0.04] border border-white/10 text-sm font-bold text-foreground hover:bg-white/10 transition-all hover:scale-105">
-                  View Community Leaderboard
-                </Link>
               </div>
 
               <div className="flex flex-col gap-5 md:grid md:grid-cols-2 md:gap-8 relative z-10">

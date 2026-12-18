@@ -1,15 +1,9 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { useAudioPlayer } from './AudioPlayerContext';
-import { useAuth } from './AuthContext';
-import { supabase } from '@/lib/supabase';
+import { updateUserData, useUserData } from '@/lib/user-data/store';
+import type { KhatmahProgress } from '@/lib/user-data/model';
 import { fetchSurah, fetchVerses, fetchChapterVerseAudios, getPreferredReciterId } from '@/lib/quran-api';
 import { useToast } from '@/hooks/use-toast';
-
-interface KhatmahProgress {
-    surah_id: number;
-    verse_key: string;
-    last_read_at: string;
-}
 
 interface KhatmahContextType {
     isKhatmahActive: boolean;
@@ -24,7 +18,6 @@ interface KhatmahContextType {
 const KhatmahContext = createContext<KhatmahContextType | undefined>(undefined);
 
 export const KhatmahProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-    const { user } = useAuth();
     const {
         playSurah,
         setOnPlaylistEnd,
@@ -36,81 +29,25 @@ export const KhatmahProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const { toast } = useToast();
 
     const [isKhatmahActive, setIsKhatmahActive] = useState(false);
-    const [currentProgress, setCurrentProgress] = useState<KhatmahProgress | null>(null);
+    // Progress is saved on this device.
+    const currentProgress: KhatmahProgress | null = useUserData().khatmah;
+    const setCurrentProgress = useCallback((progress: KhatmahProgress | null) => {
+        updateUserData((data) => ({ ...data, khatmah: progress }));
+    }, []);
     const [isLoading, setIsLoading] = useState(false);
 
-    // Persist progress when verse changes if Khatmah is active
+    // Save progress as the recitation moves on (debounced during fast skips).
     useEffect(() => {
-        if (!isKhatmahActive || !currentSurah || !currentVerseKey || !user) return;
-
-        // Debounce update to DB? Or just update local state and throttle DB
-        // For now, let's update DB on verse change (every few seconds/minutes)
-        // To avoid spamming on fast skips, we could debounce.
-
-        const updateDB = async () => {
-            try {
-                const { error } = await supabase.from('khatmah_progress').upsert({
-                    user_id: user.id,
-                    surah_id: currentSurah.id,
-                    verse_key: currentVerseKey,
-                    last_read_at: new Date().toISOString()
-                });
-
-                if (!error) {
-                    setCurrentProgress({
-                        surah_id: currentSurah.id,
-                        verse_key: currentVerseKey,
-                        last_read_at: new Date().toISOString()
-                    });
-                }
-            } catch (err) {
-                console.error("Failed to save Khatmah progress", err);
-            }
-        };
-
-        // Simple debounce to prevent egress spikes during continuous audio playback
-        const timer = setTimeout(updateDB, 15000);
+        if (!isKhatmahActive || !currentSurah || !currentVerseKey) return;
+        const timer = setTimeout(() => {
+            setCurrentProgress({
+                surah_id: currentSurah.id,
+                verse_key: currentVerseKey,
+                last_read_at: new Date().toISOString(),
+            });
+        }, 2000);
         return () => clearTimeout(timer);
-
-    }, [currentVerseKey, isKhatmahActive, currentSurah, user]);
-
-
-    // Initial Fetch of Progress
-    useEffect(() => {
-        if (!user) {
-            setCurrentProgress(null);
-            return;
-        }
-
-        const fetchProgress = async () => {
-            try {
-                const { data, error } = await supabase
-                    .from('khatmah_progress')
-                    .select('surah_id, verse_key, last_read_at')
-                    .eq('user_id', user.id)
-                    .maybeSingle();
-
-                if (error) {
-                    console.warn("Khatmah progress fetch failed or not found:", error.message);
-                    return;
-                }
-
-                if (data) {
-                    setCurrentProgress(data);
-                }
-            } catch (err) {
-                if (err instanceof TypeError && err.message === 'Failed to fetch') {
-                    console.warn("Khatmah: Network error or Supabase unreachable.");
-                } else {
-                    console.error("Khatmah: Unexpected error fetching progress", err);
-                }
-            }
-        };
-
-        fetchProgress();
-    }, [user]);
-
-
+    }, [currentVerseKey, isKhatmahActive, currentSurah, setCurrentProgress]);
 
     // Sync with Audio Player state (if player is closed externally)
     useEffect(() => {
@@ -251,14 +188,6 @@ export const KhatmahProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const restartKhatmah = async () => {
         setIsLoading(true);
         try {
-            // Delete Progress instead of resetting to 1:1
-            const { error } = await supabase
-                .from('khatmah_progress')
-                .delete()
-                .eq('user_id', user?.id);
-
-            if (error) throw error;
-
             setCurrentProgress(null);
 
             // Stop active session if any

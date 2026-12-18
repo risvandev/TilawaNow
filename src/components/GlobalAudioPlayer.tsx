@@ -79,17 +79,9 @@ const GlobalAudioPlayer = () => {
 
     const pathname = usePathname();
     const router = useRouter();
-    const hiddenPaths = ["/", "/contact", "/help", "/about", "/settings", "/ai", "/account"];
+    const hiddenPaths = ["/", "/contact", "/help", "/about", "/settings", "/ai", "/import"];
 
     const isHidden = hiddenPaths.includes(pathname);
-    const isAuthPath = ["/account"].includes(pathname);
-
-    // Auto-pause audio when entering login or signup pages
-    useEffect(() => {
-        if (isAuthPath && isPlaying) {
-            togglePlay();
-        }
-    }, [isAuthPath, isPlaying, togglePlay]);
 
 
     const { openPip, closePip, isPipOpen } = usePipPlayer();
