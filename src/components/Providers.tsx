@@ -15,6 +15,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { PWAProvider } from "@/contexts/PWAContext";
+import { DownloadsProvider } from "@/contexts/DownloadsContext";
 import { AICompanionProvider } from "@/contexts/AICompanionContext";
 import { useEffect, useState } from "react";
 import NextTopLoader from 'nextjs-toploader';
@@ -68,6 +69,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
         <ThemeProvider attribute="class" defaultTheme="dark" enableSystem>
           <PWAProvider>
             <TooltipProvider>
+              <DownloadsProvider>
               <AuthProvider>
                 <BookmarksProvider>
                   <ReadingTrackerProvider>
@@ -86,6 +88,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
                   </ReadingTrackerProvider>
                 </BookmarksProvider>
               </AuthProvider>
+              </DownloadsProvider>
               <Toaster />
               <Sonner />
             </TooltipProvider>

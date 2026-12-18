@@ -15,6 +15,7 @@ import {
   HelpCircle,
   Lock,
   LockOpen,
+  Download,
 } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { usePrefetch } from "@/hooks/use-prefetch";
@@ -58,6 +59,7 @@ const navItems = [
   { icon: LayoutDashboard, label: "Dashboard", path: "/dashboard" },
   { icon: BookOpen, label: "Read Quran", path: "/read" },
   { icon: Sparkles, label: "AI Chat", path: "/ai" },
+  { icon: Download, label: "Downloads", path: "/downloads" },
 ];
 
 const bottomNavItems = [
@@ -192,6 +194,7 @@ const MobileBottomNav = ({ docked }: { docked: boolean }) => {
     { icon: LayoutDashboard, label: "Dashboard", path: "/dashboard" },
     { icon: BookOpen, label: "Read", path: "/read" },
     { icon: Sparkles, label: "AI Chat", path: "/ai" },
+    { icon: Download, label: "Downloads", path: "/downloads" },
     { icon: Settings, label: "Settings", path: "/settings" },
   ];
 
