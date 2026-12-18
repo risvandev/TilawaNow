@@ -443,7 +443,7 @@ export default function DonatePage() {
               Unlike many platforms, TilawaNow is completely free of ads, tracking, and paywalls. The project was built by Muhammed Risvan over months of dedicated development and is purely community-owned and open-source.
             </p>
             <p>
-              Currently, we run entirely on free-tier services (including Vercel and Supabase) and utilize the Quran.com API as our primary data source. However, as our community and traffic grow, we need to transition to paid, high-speed, and reliable infrastructure, purchase a dedicated domain, and build advanced features like personalized user dashboards.
+              Currently, we run on free-tier hosting (Vercel) and use the Quran.com API as our primary data source. As our community and traffic grow, we need to move to paid, fast and reliable infrastructure, purchase a dedicated domain, and keep building features like offline listening, reciter channels and playlists.
             </p>
             <p>
               Your contribution, no matter the size, directly funds this transition and ensures this resource remains fast and accessible to the Ummah worldwide.
