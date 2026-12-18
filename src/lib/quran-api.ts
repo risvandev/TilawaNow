@@ -79,11 +79,43 @@ export interface AudioFile {
   segments?: number[][];
 }
 
-const BASE_URL = "https://api.quran.com/api/v4";
+export const BASE_URL = "https://api.quran.com/api/v4";
+export const VERSE_AUDIO_BASE_URL = "https://verses.quran.com/";
+export const CHAPTERS_URL = `${BASE_URL}/chapters`;
+
+export const resolveScriptField = (script: string) =>
+  script === "text_indopak" ? "text_indopak" :
+  script === "text_uthmani_tajweed" ? "text_uthmani_tajweed" :
+  script === "text_imlaei" ? "text_imlaei" :
+  "text_uthmani";
+
+// These URL builders are shared with the offline downloader, which must store
+// exactly the requests the reader makes so the service worker can answer them.
+export const versesByChapterUrl = (
+  surahNumber: number,
+  translationId: number,
+  page: number,
+  perPage: number,
+  script: string,
+  wbwLanguage: string,
+) => {
+  const scriptField = resolveScriptField(script);
+  const wordFields = [...new Set([scriptField, "text_uthmani", "code_v2", "v2_page", "audio_url", "line_number", "page_number"])].join(",");
+  return `${BASE_URL}/verses/by_chapter/${surahNumber}?language=${wbwLanguage}&word_translation_language=${wbwLanguage}&words=true&word_fields=${wordFields}&translations=${translationId}&fields=${scriptField}&per_page=${perPage}&page=${page}`;
+};
+
+export const chapterVerseAudiosUrl = (surahNumber: number, reciterId: number, perPage: number) =>
+  `${BASE_URL}/verses/by_chapter/${surahNumber}?audio=${reciterId}&per_page=${perPage}&fields=text_uthmani`;
+
+export const resolveVerseAudioUrl = (url: string) =>
+  url.startsWith("http://") ? url.replace("http://", "https://") :
+  url.startsWith("https://") ? url :
+  url.startsWith("//") ? `https:${url}` :
+  `${VERSE_AUDIO_BASE_URL}${url}`;
 
 // Fetch all surahs
 export const fetchSurahs = async (): Promise<Surah[]> => {
-  const response = await fetch(`${BASE_URL}/chapters`, { signal: AbortSignal.timeout(10_000) });
+  const response = await fetch(CHAPTERS_URL, { signal: AbortSignal.timeout(10_000) });
   if (!response.ok) throw new Error("Could not load the Surah list");
   const data = await response.json();
   if (!Array.isArray(data.chapters) || data.chapters.length === 0) throw new Error("Invalid Surah list");
@@ -154,16 +186,8 @@ export const fetchVerses = async (
   wbwLanguage: string = "en"
 ): Promise<{ verses: Verse[]; pagination: any }> => {
   try {
-    // Fetch verses with word-by-word translation and verse translations
-    // Ensure we request the specific script field for both words and verses
-    const scriptField = 
-      script === "text_indopak" ? "text_indopak" : 
-      script === "text_uthmani_tajweed" ? "text_uthmani_tajweed" : 
-      script === "text_imlaei" ? "text_imlaei" :
-      "text_uthmani";
-
     const response = await fetch(
-      `${BASE_URL}/verses/by_chapter/${surahNumber}?language=${wbwLanguage}&word_translation_language=${wbwLanguage}&words=true&word_fields=${[...new Set([scriptField, "text_uthmani", "code_v2", "v2_page", "audio_url", "line_number", "page_number"])].join(",")}&translations=${translationId}&fields=${scriptField}&per_page=${perPage}&page=${page}`,
+      versesByChapterUrl(surahNumber, translationId, page, perPage, script, wbwLanguage),
       { signal: AbortSignal.timeout(15_000) }
     );
     if (!response.ok) throw new Error("Could not load verses");
@@ -227,16 +251,14 @@ export const fetchChapterVerseAudios = async (
     // Use the verses endpoint with ?audio= param — this is the ONLY endpoint
     // that returns word-level timing segments for highlighting
     const response = await fetch(
-      `${BASE_URL}/verses/by_chapter/${surahNumber}?audio=${reciterId}&per_page=${perPage}&fields=text_uthmani`,
+      chapterVerseAudiosUrl(surahNumber, reciterId, perPage),
       { signal: AbortSignal.timeout(10_000) }
     );
     const data = await response.json();
     if (data.verses) {
       data.verses.forEach((verse: { verse_key: string; audio?: { url: string; segments?: number[][] } }) => {
         if (verse.audio) {
-          const url = verse.audio.url.startsWith('http') 
-            ? verse.audio.url 
-            : `https://verses.quran.com/${verse.audio.url}`;
+          const url = resolveVerseAudioUrl(verse.audio.url);
           audioMap.set(verse.verse_key, {
             url,
             segments: verse.audio.segments || []

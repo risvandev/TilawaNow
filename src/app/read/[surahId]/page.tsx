@@ -1,6 +1,8 @@
 "use client";
 
 import { MushafPage } from "@/components/MushafPage";
+import { DownloadSurahButton } from "@/components/offline/DownloadSurahButton";
+import { useDownloads } from "@/contexts/DownloadsContext";
 import { groupMushafPages } from "@/lib/mushaf-layout";
 import { sanitizeTajweedMarkup } from "@/lib/quran-markup";
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
@@ -811,6 +813,7 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
   });
 
   const { user } = useAuth();
+  const { isOnline } = useDownloads();
   const chapters = useSurahs();
   const surah = chapters.data?.find((chapter) => chapter.id === surahId);
   const { data: userReadingProfile } = useUserReadingProfile(user?.id);
@@ -1328,11 +1331,18 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
   if (chapters.isError || (surah && !verses.length)) {
     return (
       <div role="alert" className="container mx-auto px-6 py-8 text-center">
-        <p>Could not load this Surah. Check your connection and try again.</p>
-        <Button variant="outline" className="mt-4" onClick={() => {
-          if (chapters.isError) void chapters.refetch();
-          else void refetchVerses();
-        }}>Try again</Button>
+        <p>{isOnline
+          ? "Could not load this Surah. Check your connection and try again."
+          : "You're offline, and this Surah isn't downloaded on this device."}</p>
+        <div className="mt-4 flex justify-center gap-2">
+          <Button variant="outline" onClick={() => {
+            if (chapters.isError) void chapters.refetch();
+            else void refetchVerses();
+          }}>Try again</Button>
+          {!isOnline && (
+            <Button asChild variant="hero"><Link href="/downloads">Your downloads</Link></Button>
+          )}
+        </div>
       </div>
     );
   }
@@ -1373,6 +1383,8 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
                 <Info className="w-4 h-4" />
               </Button>
             </Link>
+
+            <DownloadSurahButton surahId={surahId} surahName={`Surah ${surah.name_simple}`} />
 
             {(combinedAudios.size > 0) && (
               <>
