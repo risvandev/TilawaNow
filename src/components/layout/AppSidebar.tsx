@@ -1,224 +1,263 @@
 "use client";
-import { useState, createContext, useContext, ReactNode } from "react";
+
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
 import {
-  Home,
   BookOpen,
-  Sparkles,
-  LayoutDashboard,
-  Info,
-  Mail,
-  Settings,
-  HelpCircle,
-  Lock,
-  LockOpen,
   Download,
+  HandHeart,
+  HelpCircle,
+  Home,
+  Info,
+  Library,
+  Mail,
+  Menu,
+  Search,
+  Settings,
+  Sparkles,
+  type LucideIcon,
 } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Logo } from "@/components/Logo";
 import { usePrefetch } from "@/hooks/use-prefetch";
 import { useAudioPlayer } from "@/contexts/AudioPlayerContext";
 import { useVisualViewport } from "@/hooks/useVisualViewport";
+import { GlobalSearch } from "@/components/layout/GlobalSearch";
+
+// --- Sidebar state ----------------------------------------------------------
 
 interface SidebarContextType {
+  /** Desktop sidebar shows full labels (otherwise the narrow rail). */
   isExpanded: boolean;
   setIsExpanded: (value: boolean) => void;
-  isHovered: boolean;
-  setIsHovered: (value: boolean) => void;
+  isSearchOpen: boolean;
+  setSearchOpen: (value: boolean) => void;
 }
 
 const SidebarContext = createContext<SidebarContextType | undefined>(undefined);
+const EXPANDED_KEY = "tilawa_sidebar_expanded";
 
 export const useSidebar = () => {
   const context = useContext(SidebarContext);
-  if (!context) {
-    throw new Error("useSidebar must be used within SidebarProvider");
-  }
+  if (!context) throw new Error("useSidebar must be used within SidebarProvider");
   return context;
 };
 
-interface SidebarProviderProps {
-  children: ReactNode;
-}
+export const SidebarProvider = ({ children }: { children: ReactNode }) => {
+  const [isExpanded, setExpandedState] = useState(false);
+  const [isSearchOpen, setSearchOpen] = useState(false);
 
-export const SidebarProvider = ({ children }: SidebarProviderProps) => {
-  const [isExpanded, setIsExpanded] = useState(false);
-  const [isHovered, setIsHovered] = useState(false);
+  // Expanded by default on wide screens; the reader's choice is remembered.
+  useEffect(() => {
+    const saved = localStorage.getItem(EXPANDED_KEY);
+    setExpandedState(saved === null ? window.matchMedia("(min-width: 1280px)").matches : saved === "true");
+  }, []);
+
+  const setIsExpanded = useCallback((value: boolean) => {
+    setExpandedState(value);
+    localStorage.setItem(EXPANDED_KEY, String(value));
+  }, []);
+
+  // "/" or Ctrl/Cmd+K opens search, as on most video sites.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const typing = target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+      if ((event.key === "k" && (event.metaKey || event.ctrlKey)) || (event.key === "/" && !typing)) {
+        event.preventDefault();
+        setSearchOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   return (
-    <SidebarContext.Provider value={{ isExpanded, setIsExpanded, isHovered, setIsHovered }}>
+    <SidebarContext.Provider value={{ isExpanded, setIsExpanded, isSearchOpen, setSearchOpen }}>
       {children}
     </SidebarContext.Provider>
   );
 };
 
-const navItems = [
-  { icon: Home, label: "Home", path: "/home" },
-  { icon: LayoutDashboard, label: "Dashboard", path: "/dashboard" },
-  { icon: BookOpen, label: "Read Quran", path: "/read" },
-  { icon: Sparkles, label: "AI Chat", path: "/ai" },
+// --- Navigation --------------------------------------------------------------
+
+interface NavItem { icon: LucideIcon; label: string; path: string }
+
+const primaryNav: NavItem[] = [
+  { icon: Home, label: "Home", path: "/" },
+  { icon: Library, label: "Library", path: "/library" },
   { icon: Download, label: "Downloads", path: "/downloads" },
 ];
 
-const bottomNavItems = [
-  { icon: Settings, label: "Settings", path: "/settings" },
-  { icon: Info, label: "About", path: "/about" },
-  { icon: Mail, label: "Contact", path: "/contact" },
-  { icon: HelpCircle, label: "Help & Support", path: "/help" },
+const studyNav: NavItem[] = [
+  { icon: BookOpen, label: "Read", path: "/read" },
+  { icon: Sparkles, label: "Ask AI", path: "/ai" },
 ];
 
-export const AppSidebar = () => {
-  const pathname = usePathname();
-  const { prefetchRoute } = usePrefetch();
-  const { isExpanded, setIsExpanded, isHovered, setIsHovered } = useSidebar();
+const moreNav: NavItem[] = [
+  { icon: Settings, label: "Settings", path: "/settings" },
+  { icon: HelpCircle, label: "Help", path: "/help" },
+  { icon: Info, label: "About", path: "/about" },
+  { icon: Mail, label: "Contact", path: "/contact" },
+  { icon: HandHeart, label: "Donate", path: "/donate" },
+];
 
-  const shouldShowExpanded = isExpanded || isHovered;
+const mobileTabs: NavItem[] = [
+  { icon: Home, label: "Home", path: "/" },
+  { icon: BookOpen, label: "Read", path: "/read" },
+  { icon: Sparkles, label: "Ask AI", path: "/ai" },
+  { icon: Library, label: "Library", path: "/library" },
+  { icon: Download, label: "Downloads", path: "/downloads" },
+];
 
-  const renderNavItem = (item: typeof navItems[0]) => {
-    const isActive = pathname === item.path ||
-      (item.path === "/read" && pathname.startsWith("/read"));
-    return (
-      <Link 
-        key={item.path} 
-        href={item.path}
-        onMouseEnter={() => prefetchRoute(item.path)}
-      >
-        <Button
-          variant={isActive ? "sidebarActive" : "sidebar"}
-          size="default"
-          className={cn(
-            "w-full transition-all duration-300 justify-start h-12 rounded-xl",
-            // Button is inside a container with px-3 (12px). 
-            // Sidebar center is at 32px. 
-            // Button starts at 12px, so icon center should be at 20px from button start.
-            // Icon is 20px wide (w-5), so left padding should be 10px (px-2.5)
-            "px-2.5" 
-          )}
+const isActivePath = (pathname: string, path: string) =>
+  path === "/" ? pathname === "/" : pathname === path || pathname.startsWith(`${path}/`);
+
+// --- Top bar -------------------------------------------------------------------
+
+const TopBar = () => {
+  const { isExpanded, setIsExpanded, setSearchOpen } = useSidebar();
+
+  return (
+    <header className="sticky top-0 z-50 flex h-14 shrink-0 items-center gap-2 bg-background/95 px-2 backdrop-blur supports-[backdrop-filter]:bg-background/80 md:gap-4 md:px-4">
+      <div className="flex items-center gap-1 md:w-56 md:shrink-0">
+        <button
+          type="button"
+          onClick={() => setIsExpanded(!isExpanded)}
+          aria-label={isExpanded ? "Collapse sidebar" : "Expand sidebar"}
+          aria-expanded={isExpanded}
+          className="hidden h-10 w-10 place-items-center rounded-full text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring md:grid"
         >
-          <item.icon className={cn("w-5 h-5 shrink-0", isActive && "text-primary")} />
-          <span 
-            className={cn(
-              "transition-all duration-300 ease-in-out overflow-hidden whitespace-nowrap",
-              shouldShowExpanded ? "max-w-[150px] opacity-100 ml-4" : "max-w-0 opacity-0 ml-0"
-            )}
-          >
-            {item.label}
-          </span>
-        </Button>
-      </Link>
-    );
-  };
+          <Menu className="h-5 w-5" />
+        </button>
+        <Link href="/" className="flex items-center rounded-lg px-2 py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="TilawaNow home">
+          <Logo iconClassName="w-7 h-7 p-1" textClassName="font-semibold text-foreground text-[17px] tracking-tight" disableAnimation />
+        </Link>
+      </div>
+
+      {/* Desktop: a search field that opens the search panel. */}
+      <div className="hidden flex-1 justify-center md:flex">
+        <button
+          type="button"
+          onClick={() => setSearchOpen(true)}
+          className="flex h-10 w-full max-w-xl items-center gap-3 rounded-full border border-border bg-muted/40 px-4 text-left text-sm text-muted-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Search className="h-4 w-4 shrink-0" />
+          <span className="flex-1 truncate">Search surahs, verses or reciters</span>
+          <kbd className="hidden rounded border border-border px-1.5 text-[11px] font-medium lg:inline">/</kbd>
+        </button>
+      </div>
+
+      <div className="ml-auto flex items-center gap-1 md:ml-0 md:w-56 md:justify-end">
+        <button
+          type="button"
+          onClick={() => setSearchOpen(true)}
+          aria-label="Search"
+          className="grid h-10 w-10 place-items-center rounded-full outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring md:hidden"
+        >
+          <Search className="h-5 w-5" />
+        </button>
+        <Link
+          href="/settings"
+          aria-label="Settings"
+          className="grid h-10 w-10 place-items-center rounded-full outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Settings className="h-5 w-5" />
+        </Link>
+      </div>
+    </header>
+  );
+};
+
+// --- Desktop sidebar ----------------------------------------------------------
+
+const SidebarLink = ({ item, expanded }: { item: NavItem; expanded: boolean }) => {
+  const pathname = usePathname() ?? "/";
+  const { prefetchRoute } = usePrefetch();
+  const active = isActivePath(pathname, item.path);
+  const Icon = item.icon;
+
+  return (
+    <Link
+      href={item.path}
+      onMouseEnter={() => prefetchRoute(item.path)}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "flex items-center rounded-xl outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+        expanded ? "h-10 gap-5 px-3 text-sm" : "h-[72px] flex-col justify-center gap-1.5 text-[10px]",
+        active ? "bg-muted font-medium text-foreground" : "text-foreground/80 hover:bg-muted/60",
+      )}
+    >
+      <Icon className={cn("h-5 w-5 shrink-0", active && "text-foreground")} strokeWidth={active ? 2.4 : 2} />
+      <span className="truncate">{item.label}</span>
+    </Link>
+  );
+};
+
+const AppSidebar = ({ topOffset }: { topOffset: boolean }) => {
+  const { isExpanded } = useSidebar();
 
   return (
     <aside
-      onMouseEnter={() => !isExpanded && setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
+      aria-label="Main navigation"
       className={cn(
-        "fixed left-0 top-0 h-screen bg-sidebar border-r border-sidebar-border z-[60]",
-        "transition-all duration-300 ease-in-out flex flex-col overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide",
-        shouldShowExpanded ? "w-56" : "w-16"
+        "sticky hidden shrink-0 overflow-y-auto overscroll-contain scrollbar-hide md:block",
+        topOffset ? "top-14 h-[calc(100dvh-3.5rem)]" : "top-0 h-dvh",
+        isExpanded ? "w-60 px-3" : "w-[72px] px-1",
       )}
     >
-      {/* Header with logo and toggle */}
-      <div className="flex items-center justify-between border-b border-sidebar-border min-h-[72px]">
-        <Link href="/home" className={cn(
-            "flex items-center transition-all duration-300",
-            // Logo is 32px, to center in 64px (w-16) sidebar, we use px-4 (16px)
-            "px-4" 
-        )}>
-          <Logo
-            showText={shouldShowExpanded}
-            textClassName="font-semibold text-foreground ml-4"
-            className="gap-0" // Gap is handled by text margin to stay stable
-            iconClassName="w-8 h-8 p-1.5 shrink-0"
-          />
-        </Link>
-        <Button
-          variant="ghost"
-          size="iconSm"
-          onClick={() => setIsExpanded(!isExpanded)}
-          className={cn(
-            "text-muted-foreground hover:text-foreground transition-all duration-300 shrink-0",
-            shouldShowExpanded ? "opacity-100 pointer-events-auto translate-x-0" : "opacity-0 pointer-events-none -translate-x-2"
-          )}
-        >
-          {isExpanded ? <Lock className="w-4 h-4" /> : <LockOpen className="w-4 h-4" />}
-        </Button>
-      </div>
-
-      {/* Navigation */}
-      <nav className="flex-1 flex flex-col overflow-y-auto py-3">
-        <div className="space-y-2 px-3">
-          {navItems.map(renderNavItem)}
-        </div>
-
-        <div className="mt-auto pt-4 space-y-2 px-3">
-          {bottomNavItems.map(renderNavItem)}
-        </div>
-      </nav>
-
-      {/* Footer */}
-      <div className="p-4 border-t border-sidebar-border">
-        <div className="h-5 flex items-center justify-center">
-          <div 
-            className={cn(
-              "transition-all duration-200 ease-in-out overflow-hidden flex justify-center",
-              shouldShowExpanded ? "max-w-[200px] opacity-100" : "max-w-[10px] opacity-0"
-            )}
-          >
-            <p className="text-xs text-muted-foreground text-center animate-fade-in whitespace-nowrap">
-              Free Forever • Made with ❤️
-            </p>
+      {isExpanded ? (
+        <nav className="flex min-h-full flex-col pb-4 pt-2">
+          <div className="space-y-0.5">{primaryNav.map((item) => <SidebarLink key={item.path} item={item} expanded />)}</div>
+          <hr className="my-3 border-border" />
+          <div className="space-y-0.5">{studyNav.map((item) => <SidebarLink key={item.path} item={item} expanded />)}</div>
+          <hr className="my-3 border-border" />
+          <div className="space-y-0.5">{moreNav.map((item) => <SidebarLink key={item.path} item={item} expanded />)}</div>
+          <div className="mt-auto space-x-3 px-3 pt-6 text-xs text-muted-foreground">
+            <Link href="/privacy" className="hover:text-foreground">Privacy</Link>
+            <Link href="/terms" className="hover:text-foreground">Terms</Link>
+            <Link href="/funding-policy" className="hover:text-foreground">Funding</Link>
+            <p className="mt-2">Free and open source.</p>
           </div>
-          {!shouldShowExpanded && (
-            <div className="w-2 h-2 rounded-full bg-primary animate-scale-in" />
-          )}
-        </div>
-      </div>
+        </nav>
+      ) : (
+        <nav className="space-y-0.5 pt-1">
+          {[...primaryNav, ...studyNav].map((item) => <SidebarLink key={item.path} item={item} expanded={false} />)}
+        </nav>
+      )}
     </aside>
   );
 };
 
-interface MainLayoutProps {
-  children: ReactNode;
-  showSidebar?: boolean;
-}
+// --- Mobile tabs ----------------------------------------------------------------
 
-const MobileBottomNav = ({ docked }: { docked: boolean }) => {
-  const pathname = usePathname();
-
-  const mobileNavItems = [
-    { icon: Home, label: "Home", path: "/home" },
-    { icon: LayoutDashboard, label: "Dashboard", path: "/dashboard" },
-    { icon: BookOpen, label: "Read", path: "/read" },
-    { icon: Sparkles, label: "AI Chat", path: "/ai" },
-    { icon: Download, label: "Downloads", path: "/downloads" },
-    { icon: Settings, label: "Settings", path: "/settings" },
-  ];
+const MobileTabs = ({ docked }: { docked: boolean }) => {
+  const pathname = usePathname() ?? "/";
 
   return (
-    <nav aria-label="Mobile navigation" className={cn(
-      "h-16 pb-[env(safe-area-inset-bottom)] bg-background border-t border-border z-[100] md:hidden flex items-center justify-around px-1",
-      docked ? "shrink-0" : "fixed bottom-0 left-0 right-0"
-    )}>
-      {mobileNavItems.map((item) => {
-        const isActive = pathname === item.path ||
-          (item.path === "/read" && pathname.startsWith("/read"));
+    <nav
+      aria-label="Main navigation"
+      className={cn(
+        "z-[100] flex h-16 items-stretch border-t border-border bg-background pb-[env(safe-area-inset-bottom)] md:hidden",
+        docked ? "shrink-0" : "fixed inset-x-0 bottom-0",
+      )}
+    >
+      {mobileTabs.map((item) => {
+        const active = isActivePath(pathname, item.path);
+        const Icon = item.icon;
         return (
-          <Link key={item.path} href={item.path} className="flex-1 min-w-0">
-            <Button
-              variant="ghost"
-              size="icon"
-              className={cn(
-                "w-full h-full rounded-none flex flex-col items-center justify-center gap-0.5 hover:bg-transparent py-1",
-                isActive ? "text-primary" : "text-muted-foreground"
-              )}
-            >
-              <item.icon className={cn("w-4 h-4 shrink-0", isActive && "fill-current")} />
-              <span className="text-[8.5px] font-medium tracking-tight truncate max-w-full px-0.5 leading-tight">{item.label}</span>
-            </Button>
+          <Link
+            key={item.path}
+            href={item.path}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "flex min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[11px] outline-none focus-visible:bg-muted",
+              active ? "font-medium text-foreground" : "text-muted-foreground",
+            )}
+          >
+            <Icon className="h-5 w-5" strokeWidth={active ? 2.4 : 2} />
+            <span className="truncate">{item.label}</span>
           </Link>
         );
       })}
@@ -226,51 +265,51 @@ const MobileBottomNav = ({ docked }: { docked: boolean }) => {
   );
 };
 
+// --- Layout ------------------------------------------------------------------------
+
+interface MainLayoutProps {
+  children: ReactNode;
+  showSidebar?: boolean;
+}
+
 export const MainLayout = ({ children, showSidebar = true }: MainLayoutProps) => {
-  const { isExpanded, isHovered } = useSidebar();
-  const shouldShowExpanded = isExpanded || isHovered;
-
-  // Audio player is always available since AudioPlayerProvider wraps SidebarProvider
+  const pathname = usePathname() ?? "/";
   const { isPlayerVisible } = useAudioPlayer();
-  const isPlayerActive = isPlayerVisible;
-
-  const pathname = usePathname();
-  const pagesWithNoGlobalPadding = ["/home", "/about", "/contact", "/help", "/ai"];
-  const requiresGlobalPadding = !pagesWithNoGlobalPadding.includes(pathname);
-  const isFullViewportPage = pathname === "/ai";
   const { isKeyboardVisible, viewportHeight, viewportTop } = useVisualViewport();
 
   if (!showSidebar) {
     return <main className="min-h-screen">{children}</main>;
   }
 
-  return (
-    <div 
-      className={cn(
-        "flex w-full bg-background selection:bg-primary/20",
-        isFullViewportPage ? "fixed inset-0 flex-col overflow-hidden md:flex-row" : "min-h-[100dvh]"
-      )}
-      style={isFullViewportPage && viewportHeight ? { height: viewportHeight, top: viewportTop, bottom: 'auto' } : undefined}
-    >
-      {/* Desktop Sidebar */}
-      <div className="hidden md:block">
-        <AppSidebar />
-      </div>
+  // The AI chat fills the screen and manages its own scrolling and header.
+  const isFullViewportPage = pathname === "/ai";
 
-      <main
-        className={cn(
-          "flex-1 transition-all duration-300 flex flex-col relative",
-          isFullViewportPage && "min-h-0 min-w-0 overflow-hidden",
-          "ml-0 md:ml-16", // Base mobile: no margin, Base desktop: collapsed margin
-          shouldShowExpanded && "md:ml-56", // Expanded desktop margin
-          requiresGlobalPadding && (isPlayerActive ? "pb-36 md:pb-0" : "pb-16 md:pb-0"), // Padding ONLY for pages that don't handle their own
-          "max-md:!ml-0 max-md:!pl-0 max-md:w-full" // Force reset for mobile
-        )}
-      >
-        {children}
-      </main>
-      {!isKeyboardVisible && <MobileBottomNav docked={isFullViewportPage} />}
+  return (
+    <div
+      className={cn(
+        "flex w-full flex-col bg-background selection:bg-primary/20",
+        isFullViewportPage ? "fixed inset-0 overflow-hidden" : "min-h-[100dvh]",
+      )}
+      style={isFullViewportPage && viewportHeight ? { height: viewportHeight, top: viewportTop, bottom: "auto" } : undefined}
+    >
+      {!isFullViewportPage && <TopBar />}
+      <div className={cn("flex flex-1", isFullViewportPage && "min-h-0")}>
+        <AppSidebar topOffset={!isFullViewportPage} />
+        <main
+          className={cn(
+            "relative flex min-w-0 flex-1 flex-col",
+            isFullViewportPage
+              ? "min-h-0 overflow-hidden"
+              : isPlayerVisible ? "pb-[136px] md:pb-[88px]" : "pb-16 md:pb-0",
+          )}
+        >
+          {children}
+        </main>
+      </div>
+      {!isKeyboardVisible && <MobileTabs docked={isFullViewportPage} />}
+      <GlobalSearch />
     </div>
   );
 };
 
+export { AppSidebar };

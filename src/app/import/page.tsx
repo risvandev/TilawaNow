@@ -198,7 +198,7 @@ export default function ImportPage() {
           </p>
           <div className="flex gap-2">
             <Button asChild variant="hero" className="flex-1"><Link href="/dashboard">See your progress</Link></Button>
-            <Button asChild variant="outline" className="flex-1"><Link href="/home">Home</Link></Button>
+            <Button asChild variant="outline" className="flex-1"><Link href="/">Home</Link></Button>
           </div>
         </Card>
       )}

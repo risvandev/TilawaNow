@@ -42,6 +42,7 @@ const nextConfig = {
       { source: "/login", destination: "/import", permanent: false },
       { source: "/reset-password", destination: "/import", permanent: false },
       { source: "/leaderboard", destination: "/dashboard", permanent: false },
+      { source: "/home", destination: "/", permanent: true },
     ];
   },
   async headers() {

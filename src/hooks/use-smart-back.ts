@@ -5,9 +5,9 @@ import { useRouter } from "next/navigation";
 /**
  * Smart back navigation hook.
  * Navigates back if previous history exists within the same site,
- * otherwise falls back directly to the provided path (defaults to '/home').
+ * otherwise falls back directly to the provided path (defaults to '/').
  */
-export function useSmartBack(fallbackPath: string = "/home") {
+export function useSmartBack(fallbackPath: string = "/") {
   const router = useRouter();
 
   const handleBack = () => {

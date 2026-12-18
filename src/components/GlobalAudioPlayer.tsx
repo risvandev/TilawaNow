@@ -1,380 +1,170 @@
 "use client";
 
-import { useAudioPlayer } from "@/contexts/AudioPlayerContext";
-import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, useRef } from "react";
-import { Button } from "@/components/ui/button";
-
-
-import {
-    Play, Pause, SkipForward, SkipBack, X,
-    Loader2, Repeat, Repeat1, Gauge, PictureInPicture2,
-    Maximize2, Volume2, Volume1, VolumeX, MoreVertical
-} from "lucide-react";
+import { useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import * as Slider from "@radix-ui/react-slider";
-
-import { cn } from "@/lib/utils";
 import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-    Popover,
-    PopoverContent,
-    PopoverTrigger,
-} from "@/components/ui/popover";
+  ChevronUp, Loader2, Maximize2, Pause, PictureInPicture2, Play, Repeat, Repeat1,
+  SkipBack, SkipForward, Volume1, Volume2, VolumeX, X,
+} from "lucide-react";
+import { useAudioPlayer } from "@/contexts/AudioPlayerContext";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import ProgressBar from "@/components/player/ProgressBar";
 import FullPlayer from "@/components/player/FullPlayer";
+import { SurahCover } from "@/components/listen/SurahCover";
 import { usePipPlayer } from "@/hooks/usePipPlayer";
+import { reciterFromAudioUrl } from "@/lib/listen";
+import { getReciterShortName } from "@/lib/quran-api";
+import { cn } from "@/lib/utils";
 
-const GlobalAudioPlayer = () => {
-    const {
-        currentVerseKey,
-        currentSurah,
-        isPlaying,
-        isLoading,
-        currentTime,
-        duration,
-        isPlayerVisible,
-        togglePlay,
-        playNext,
-        playPrev,
-        closePlayer,
-        seek,
-        isFullPlayerOpen,
-        playbackRate,
+// The AI chat fills the screen; the import page is a one-off flow.
+const HIDDEN_PATHS = ["/ai", "/import"];
+const RATES = [0.75, 1, 1.25, 1.5, 2];
 
-        setPlaybackRate,
-        loopMode,
-        setLoopMode,
-        volume,
-        setVolume,
-        isFocusMode,
-        setFocusMode,
-        surahCurrentTime,
-        surahDuration,
-        seekSurah
-    } = useAudioPlayer();
-    const [isSpeedOpen, setIsSpeedOpen] = useState(false);
-    const [isDesktopVolOpen, setIsDesktopVolOpen] = useState(false);
-    const [isMobileVolOpen, setIsMobileVolOpen] = useState(false);
-    const volTimeout = useRef<NodeJS.Timeout | null>(null);
+const iconButton = "grid place-items-center rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring";
 
-    const handleVolumeClick = (e: React.MouseEvent, setter: React.Dispatch<React.SetStateAction<boolean>>) => {
-        e.preventDefault();
-        if (volTimeout.current) {
-            clearTimeout(volTimeout.current);
-            volTimeout.current = null;
-            setVolume(volume === 0 ? 1 : 0);
-            setter(false);
-        } else {
-            volTimeout.current = setTimeout(() => {
-                setter(prev => !prev);
-                volTimeout.current = null;
-            }, 250);
-        }
-    };
+export default function GlobalAudioPlayer() {
+  const {
+    currentVerseKey, currentSurah, currentVerse, isPlaying, isLoading, isPlayerVisible, isFullPlayerOpen,
+    setFullPlayerOpen, togglePlay, playNext, playPrev, closePlayer, playbackRate, setPlaybackRate,
+    loopMode, setLoopMode, volume, setVolume, isFocusMode, setFocusMode, surahCurrentTime, surahDuration, seekSurah,
+  } = useAudioPlayer();
+  const pathname = usePathname() ?? "/";
+  const { openPip, closePip, isPipOpen } = usePipPlayer();
+  const [volumeOpen, setVolumeOpen] = useState(false);
+  const lastVolume = useRef(1);
 
-    const pathname = usePathname();
-    const router = useRouter();
-    const hiddenPaths = ["/", "/contact", "/help", "/about", "/settings", "/ai", "/import"];
+  if (HIDDEN_PATHS.includes(pathname) || isFullPlayerOpen || !isPlayerVisible || !currentSurah || !currentVerseKey) {
+    return <FullPlayer />;
+  }
 
-    const isHidden = hiddenPaths.includes(pathname);
+  const verseNumber = Number(currentVerseKey.split(":")[1]);
+  const reciterId = reciterFromAudioUrl(currentVerse?.audio?.url);
+  const position = verseNumber === 0 ? "Bismillah" : `verse ${verseNumber} of ${currentSurah.verses_count}`;
+  const subtitle = reciterId
+    ? `${getReciterShortName(reciterId)}, ${position}`
+    : position.charAt(0).toUpperCase() + position.slice(1);
+  const progress = surahDuration > 0 ? Math.min(100, (surahCurrentTime / surahDuration) * 100) : 0;
+  const openFull = () => setFullPlayerOpen(true);
 
+  const cycleLoop = () => setLoopMode(loopMode === "NONE" ? "SURAH" : loopMode === "SURAH" ? "AYAH" : "NONE");
+  const loopLabel = loopMode === "NONE" ? "Repeat surah" : loopMode === "SURAH" ? "Repeat verse" : "Stop repeating";
+  const cycleRate = () => setPlaybackRate(RATES[(RATES.indexOf(playbackRate) + 1) % RATES.length] ?? 1);
+  const toggleMute = () => {
+    if (volume > 0) { lastVolume.current = volume; setVolume(0); } else setVolume(lastVolume.current || 1);
+  };
+  const toggleFocus = () => {
+    const next = !isFocusMode;
+    setFocusMode(next);
+    if (next && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+    if (!next && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  };
 
-    const { openPip, closePip, isPipOpen } = usePipPlayer();
+  const playButton = (size: "sm" | "lg") => (
+    <button
+      type="button"
+      onClick={togglePlay}
+      aria-label={isPlaying ? "Pause" : "Play"}
+      className={cn(iconButton, "bg-foreground text-background", size === "lg" ? "h-11 w-11" : "h-10 w-10")}
+    >
+      {isLoading ? <Loader2 className="h-5 w-5 animate-spin" />
+        : isPlaying ? <Pause className="h-5 w-5 fill-current" />
+        : <Play className="ml-0.5 h-5 w-5 fill-current" />}
+    </button>
+  );
 
-    if (isHidden || isFullPlayerOpen) {
-        return (
-            <>
-                <FullPlayer />
-            </>
-        );
-    }
-    
-    if (!isPlayerVisible) return <FullPlayer />;
+  const nowPlaying = (
+    <button type="button" onClick={openFull} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Now playing ${currentSurah.name_simple}, ${subtitle}. Open full player`}>
+      <SurahCover surah={currentSurah} size="sm" className="aspect-video h-9 shrink-0 rounded-md md:h-12" />
+      <span className="min-w-0">
+        <span className="block truncate text-sm font-semibold text-foreground">{currentSurah.name_simple}</span>
+        <span className="block truncate text-xs text-muted-foreground">{subtitle}</span>
+      </span>
+    </button>
+  );
 
+  return (
+    <>
+      <div
+        role="region"
+        aria-label="Player"
+        className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-[101] border-t border-border bg-background md:bottom-0"
+      >
+        {/* Mobile: thin progress line, cover, title, play, next. */}
+        <div className="md:hidden">
+          <div className="h-0.5 bg-muted" aria-hidden>
+            <div className="h-full bg-foreground transition-[width] duration-300" style={{ width: `${progress}%` }} />
+          </div>
+          <div className="flex h-[62px] items-center gap-1 pl-3 pr-1">
+            {nowPlaying}
+            {playButton("sm")}
+            <button type="button" onClick={() => playNext()} aria-label="Next verse" className={cn(iconButton, "h-10 w-10 text-foreground hover:bg-muted")}>
+              <SkipForward className="h-5 w-5 fill-current" />
+            </button>
+            <button type="button" onClick={closePlayer} aria-label="Close player" className={cn(iconButton, "h-10 w-10 text-muted-foreground hover:bg-muted")}>
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+        </div>
 
+        {/* Desktop: three columns, like a music player bar. */}
+        <div className="hidden h-[88px] grid-cols-[minmax(0,1fr)_minmax(0,560px)_minmax(0,1fr)] items-center gap-6 px-4 md:grid">
+          <div className="flex min-w-0 items-center">{nowPlaying}</div>
 
-    return (
-        <>
-            {/* Mini Player */}
-            <div className="fixed bottom-[68px] md:bottom-6 left-3 right-3 md:left-1/2 md:right-auto md:-translate-x-1/2 z-[101] animate-in slide-in-from-bottom-full duration-500 md:w-full md:max-w-[800px]">
-                {/* Desktop Pill Layout */}
-                <div className="hidden md:flex items-center gap-4 px-4 py-2.5 bg-background/60 backdrop-blur-2xl rounded-full shadow-[0_8px_32px_rgba(0,0,0,0.4)] border border-white/10 ring-1 ring-white/5">
-                    
-                    {/* Track Info */}
-                    <div
-                        className="flex items-center gap-3 shrink-0 cursor-pointer group hover:bg-white/5 p-1 pr-3 rounded-full transition-colors"
-                        onClick={() => {
-                            if (pathname === `/read/${currentSurah!.id}`) {
-                                window.dispatchEvent(new CustomEvent('scroll-to-ayah', { detail: { verseKey: currentVerseKey } }));
-                            } else {
-                                router.push(`/read/${currentSurah!.id}#verse-${currentVerseKey}`);
-                            }
-                        }}
-                    >
-                        <div className="flex w-10 h-10 rounded-full bg-primary/10 items-center justify-center font-bold text-primary text-sm ring-1 ring-primary/20 group-hover:bg-primary/20 transition-all shadow-sm">
-                            {currentSurah!.id}
-                        </div>
-                        <div className="flex flex-col">
-                            <h4 className="font-semibold text-sm leading-tight text-foreground/90 group-hover:text-primary transition-colors">
-                                {currentSurah!.name_simple}
-                            </h4>
-                            <span className="text-[10px] text-muted-foreground">
-                                Verse {currentVerseKey!.split(':')[1]}
-                            </span>
-                        </div>
-                    </div>
-
-                    {/* Transport Controls */}
-                    <div className="flex items-center gap-1 shrink-0">
-                        <Button variant="ghost" size="icon" onClick={playPrev} className="h-9 w-9 rounded-full text-foreground/70 hover:text-foreground hover:bg-white/10">
-                            <SkipBack className="w-4 h-4 fill-current opacity-80" />
-                        </Button>
-                        <Button
-                            size="icon"
-                            className="h-11 w-11 rounded-full shadow-[0_0_20px_rgba(var(--primary),0.25)] hover:shadow-[0_0_24px_rgba(var(--primary),0.4)] hover:scale-105 active:scale-95 transition-all bg-primary text-primary-foreground border border-primary/50"
-                            onClick={togglePlay}
-                        >
-                            {isLoading ? (
-                                <Loader2 className="w-5 h-5 animate-spin" />
-                            ) : isPlaying ? (
-                                <Pause className="w-5 h-5 fill-current" />
-                            ) : (
-                                <Play className="w-5 h-5 fill-current ml-1" />
-                            )}
-                        </Button>
-                        <Button variant="ghost" size="icon" onClick={() => playNext()} className="h-9 w-9 rounded-full text-foreground/70 hover:text-foreground hover:bg-white/10">
-                            <SkipForward className="w-4 h-4 fill-current opacity-80" />
-                        </Button>
-                    </div>
-
-                    {/* Progress Bar */}
-                    <div className="flex-1 flex items-center min-w-0 pr-4 border-r border-white/10">
-                        <ProgressBar
-                            currentTime={surahCurrentTime}
-                            duration={surahDuration}
-                            onSeek={seekSurah}
-                            className="w-full"
-                        />
-                    </div>
-
-                    {/* Secondary Controls */}
-                    <div className="flex items-center gap-1 shrink-0 pl-1">
-                        <Button variant="ghost" size="icon" onClick={() => {
-                            if (loopMode === 'NONE') setLoopMode('SURAH');
-                            else if (loopMode === 'SURAH') setLoopMode('AYAH');
-                            else setLoopMode('NONE');
-                        }} className={cn("h-8 w-8 rounded-full transition-colors", loopMode !== 'NONE' ? "text-primary bg-primary/10" : "text-muted-foreground hover:bg-white/10")}>
-                            {loopMode === 'AYAH' ? <Repeat1 className="w-4 h-4" /> : <Repeat className="w-4 h-4" />}
-                        </Button>
-
-                        <div className="relative group/speed">
-                            <Button variant="ghost" size="sm" onClick={() => setIsSpeedOpen(!isSpeedOpen)} className={cn("h-8 px-2 rounded-full gap-1 transition-colors font-bold text-xs", isSpeedOpen ? "text-primary bg-primary/10" : "text-muted-foreground hover:bg-white/10")}>
-                                {playbackRate}x
-                            </Button>
-                            <div className={cn("flex flex-col gap-1 absolute bottom-full mb-3 right-1/2 translate-x-1/2 bg-background/90 backdrop-blur-md rounded-xl border border-border/50 shadow-2xl z-[110] p-1.5 transition-all duration-300 origin-bottom", isSpeedOpen ? "scale-100 opacity-100 translate-y-0" : "scale-90 opacity-0 translate-y-2 pointer-events-none")}>
-                                {[2, 1.5, 1.25, 1, 0.75, 0.5].map(rate => (
-                                    <button key={rate} onClick={() => { setPlaybackRate(rate); setIsSpeedOpen(false); }} className={cn("px-3 py-1.5 rounded-lg text-xs font-bold transition-all hover:bg-primary/20 text-center", playbackRate === rate ? "bg-primary text-primary-foreground" : "text-muted-foreground")}>
-                                        {rate}x
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-
-                        <Popover open={isDesktopVolOpen} onOpenChange={setIsDesktopVolOpen}>
-                            <PopoverTrigger asChild>
-                                <Button 
-                                    onPointerDown={(e) => e.preventDefault()} 
-                                    onClick={(e) => handleVolumeClick(e, setIsDesktopVolOpen)} 
-                                    variant="ghost" 
-                                    size="icon" 
-                                    className={cn("h-8 w-8 rounded-full transition-colors", isDesktopVolOpen ? "text-primary bg-primary/10" : "text-muted-foreground hover:bg-white/10")}
-                                >
-                                    {volume === 0 ? <VolumeX className="w-4 h-4" /> : volume < 0.5 ? <Volume1 className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-                                </Button>
-                            </PopoverTrigger>
-                            <PopoverContent side="top" align="center" className="w-10 p-3 bg-background/95 backdrop-blur-md border-border/50 shadow-2xl rounded-2xl mb-2 z-[110]">
-                                <div className="h-24 flex flex-col items-center">
-                                    <Slider.Root className="relative flex flex-col items-center select-none touch-none w-4 h-full" value={[volume * 100]} max={100} step={1} orientation="vertical" onValueChange={(vals) => setVolume(vals[0] / 100)}>
-                                        <Slider.Track className="bg-muted-foreground/20 relative grow rounded-full w-1.5">
-                                            <Slider.Range className="absolute bg-primary rounded-full w-full bottom-0" />
-                                        </Slider.Track>
-                                        <Slider.Thumb className="block w-3 h-3 bg-white border border-primary rounded-full hover:scale-110 active:scale-95 transition-all shadow-md cursor-pointer" aria-label="Volume" />
-                                    </Slider.Root>
-                                </div>
-                            </PopoverContent>
-                        </Popover>
-
-                        <Button variant="ghost" size="icon" onClick={isPipOpen ? closePip : openPip} className={cn("h-8 w-8 rounded-full transition-colors hidden lg:flex", isPipOpen ? "text-primary bg-primary/10" : "text-muted-foreground hover:bg-white/10")} title="Picture-in-Picture">
-                            <PictureInPicture2 className="w-4 h-4" />
-                        </Button>
-
-                        <Button variant="ghost" size="icon" onClick={() => {
-                            const nextFocusMode = !isFocusMode;
-                            setFocusMode(nextFocusMode);
-                            if (nextFocusMode) {
-                                if (!document.fullscreenElement) {
-                                    document.documentElement.requestFullscreen().catch(e => console.error(e));
-                                }
-                            } else {
-                                if (document.fullscreenElement) {
-                                    document.exitFullscreen().catch(() => {});
-                                }
-                            }
-                        }} className={cn("h-8 w-8 rounded-full transition-colors hidden lg:flex", isFocusMode ? "text-primary bg-primary/10" : "text-muted-foreground hover:bg-white/10")} title="Focus Mode">
-                            <Maximize2 className="w-4 h-4" />
-                        </Button>
-
-                        <Button variant="ghost" size="icon" onClick={closePlayer} className="h-8 w-8 rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10 ml-1 border-l border-white/5 pl-1 rounded-l-none">
-                            <X className="w-4 h-4" />
-                        </Button>
-                    </div>
-                </div>
-
-                {/* Mobile Card Layout */}
-                <div className="md:hidden flex flex-col gap-2 p-2.5 bg-background rounded-3xl shadow-[0_8px_32px_rgba(0,0,0,0.5)] border border-white/10 ring-1 ring-white/5">
-                    <div className="flex items-center gap-2.5">
-                        {/* Play Button */}
-                        <Button
-                            size="icon"
-                            className="h-10 w-10 shrink-0 rounded-full shadow-[0_0_20px_rgba(var(--primary),0.3)] bg-primary text-primary-foreground border border-primary/50"
-                            onClick={togglePlay}
-                        >
-                            {isLoading ? (
-                                <Loader2 className="w-4 h-4 animate-spin" />
-                            ) : isPlaying ? (
-                                <Pause className="w-4 h-4 fill-current" />
-                            ) : (
-                                <Play className="w-4 h-4 fill-current ml-0.5" />
-                            )}
-                        </Button>
-
-                        {/* Track Info */}
-                        <div className="flex-1 min-w-0 cursor-pointer" onClick={() => router.push(`/read/${currentSurah!.id}#verse-${currentVerseKey}`)}>
-                            <h4 className="font-semibold text-xs truncate text-foreground/90">{currentSurah!.name_simple}</h4>
-                            <p className="text-[10px] text-muted-foreground truncate">Verse {currentVerseKey!.split(':')[1]}</p>
-                        </div>
-
-                        {/* Extra Controls & Prev/Next */}
-                        <div className="flex items-center gap-0.5 shrink-0">
-                            <Popover open={isMobileVolOpen} onOpenChange={setIsMobileVolOpen}>
-                                <PopoverTrigger asChild>
-                                    <Button 
-                                        onPointerDown={(e) => e.preventDefault()} 
-                                        onClick={(e) => handleVolumeClick(e, setIsMobileVolOpen)} 
-                                        variant="ghost" 
-                                        size="icon" 
-                                        className={cn("h-7 w-7 rounded-full transition-colors flex shrink-0 touch-manipulation", isMobileVolOpen ? "text-primary bg-primary/10" : "text-muted-foreground hover:bg-white/10")}
-                                    >
-                                        {volume === 0 ? <VolumeX className="w-3.5 h-3.5" /> : volume < 0.5 ? <Volume1 className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-                                    </Button>
-                                </PopoverTrigger>
-                                <PopoverContent side="top" align="center" className="w-10 p-3 bg-background/95 backdrop-blur-md border-border/50 shadow-2xl rounded-2xl mb-2 z-[110]">
-                                    <div className="h-24 flex flex-col items-center">
-                                        <Slider.Root className="relative flex flex-col items-center select-none touch-none w-4 h-full" value={[volume * 100]} max={100} step={1} orientation="vertical" onValueChange={(vals) => setVolume(vals[0] / 100)}>
-                                            <Slider.Track className="bg-muted-foreground/20 relative grow rounded-full w-1.5">
-                                                <Slider.Range className="absolute bg-primary rounded-full w-full bottom-0" />
-                                            </Slider.Track>
-                                            <Slider.Thumb className="block w-3 h-3 bg-white border border-primary rounded-full hover:scale-110 active:scale-95 transition-all shadow-md cursor-pointer" aria-label="Volume" />
-                                        </Slider.Root>
-                                    </div>
-                                </PopoverContent>
-                            </Popover>
-
-                            <div className="relative group/speed-mobile-top">
-                                <Button variant="ghost" size="sm" onClick={() => setIsSpeedOpen(!isSpeedOpen)} className={cn("h-7 px-1.5 rounded-full gap-0.5 transition-colors font-bold text-[10px]", isSpeedOpen ? "text-primary bg-primary/10" : "text-muted-foreground hover:bg-white/10")}>
-                                    {playbackRate}x
-                                </Button>
-                                <div className={cn("flex flex-col gap-1 absolute bottom-full mb-3 right-1/2 translate-x-1/2 bg-background/90 backdrop-blur-md rounded-xl border border-border/50 shadow-2xl z-[110] p-1.5 transition-all duration-300 origin-bottom", isSpeedOpen ? "scale-100 opacity-100 translate-y-0" : "scale-90 opacity-0 translate-y-2 pointer-events-none")}>
-                                    {[2, 1.5, 1.25, 1, 0.75, 0.5].map(rate => (
-                                        <button key={rate} onClick={() => { setPlaybackRate(rate); setIsSpeedOpen(false); }} className={cn("px-3 py-1.5 rounded-lg text-xs font-bold transition-all hover:bg-primary/20 text-center", playbackRate === rate ? "bg-primary text-primary-foreground" : "text-muted-foreground")}>
-                                            {rate}x
-                                        </button>
-                                    ))}
-                                </div>
-                            </div>
-
-                            <Button variant="ghost" size="icon" onClick={() => {
-                                if (loopMode === 'NONE') setLoopMode('SURAH');
-                                else if (loopMode === 'SURAH') setLoopMode('AYAH');
-                                else setLoopMode('NONE');
-                            }} className={cn("h-7 w-7 rounded-full transition-colors mr-1", loopMode !== 'NONE' ? "text-primary bg-primary/10" : "text-muted-foreground hover:bg-white/10")}>
-                                {loopMode === 'AYAH' ? <Repeat1 className="w-3.5 h-3.5" /> : <Repeat className="w-3.5 h-3.5" />}
-                            </Button>
-
-                            <div className="flex items-center gap-0.5 border-l border-white/10 pl-1">
-                                <Button variant="ghost" size="icon" onClick={playPrev} className="h-7 w-7 rounded-full text-foreground/80 hover:bg-white/10">
-                                    <SkipBack className="w-3.5 h-3.5 fill-current opacity-80" />
-                                </Button>
-                                <Button variant="ghost" size="icon" onClick={() => playNext()} className="h-7 w-7 rounded-full text-foreground/80 hover:bg-white/10">
-                                    <SkipForward className="w-3.5 h-3.5 fill-current opacity-80" />
-                                </Button>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Progress Bar & Options */}
-                    <div className="flex items-center gap-1.5 px-1">
-                        <div className="flex-1 mr-1">
-                            <ProgressBar
-                                currentTime={surahCurrentTime}
-                                duration={surahDuration}
-                                onSeek={seekSurah}
-                                compact
-                            />
-                        </div>
-                        
-                        <Button variant="ghost" size="icon" onClick={closePlayer} className="h-7 w-7 shrink-0 rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10">
-                            <X className="w-4 h-4" />
-                        </Button>
-
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0 rounded-full text-muted-foreground hover:bg-white/10">
-                                    <MoreVertical className="w-4 h-4" />
-                                </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent side="top" align="end" sideOffset={12} className="w-56 bg-background/95 backdrop-blur-xl border-white/10 shadow-2xl p-1.5 z-[110] rounded-2xl">
-                                <DropdownMenuItem onClick={isPipOpen ? closePip : openPip} className="gap-3 py-3 rounded-xl focus:bg-primary/10 focus:text-primary cursor-pointer">
-                                    <PictureInPicture2 className="w-4 h-4" />
-                                    <div>
-                                        <p className="text-sm font-bold">Picture-in-Picture</p>
-                                        <p className="text-[10px] text-muted-foreground">Floating video player</p>
-                                    </div>
-                                </DropdownMenuItem>
-
-                                <DropdownMenuItem 
-                                    onClick={() => {
-                                        setFocusMode(!isFocusMode);
-                                        const elem = document.documentElement;
-                                        if (!isFocusMode && !document.fullscreenElement) {
-                                            elem.requestFullscreen().catch(e => console.error(e));
-                                        } else if (isFocusMode && document.fullscreenElement) {
-                                            document.exitFullscreen().catch(() => {});
-                                        }
-                                    }}
-                                    className="gap-3 py-3 rounded-xl focus:bg-primary/10 focus:text-primary cursor-pointer"
-                                >
-                                    <Maximize2 className={cn("w-4 h-4", isFocusMode && "text-primary")} />
-                                    <div>
-                                        <p className="text-sm font-bold">Focus Mode</p>
-                                        <p className="text-[10px] text-muted-foreground">Distraction-free reading</p>
-                                    </div>
-                                </DropdownMenuItem>
-                            </DropdownMenuContent>
-                        </DropdownMenu>
-                    </div>
-                </div>
+          <div className="flex flex-col items-center gap-1">
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={cycleLoop} aria-label={loopLabel} title={loopLabel} aria-pressed={loopMode !== "NONE"} className={cn(iconButton, "h-9 w-9 hover:bg-muted", loopMode !== "NONE" ? "text-foreground" : "text-muted-foreground")}>
+                {loopMode === "AYAH" ? <Repeat1 className="h-4 w-4" /> : <Repeat className="h-4 w-4" />}
+              </button>
+              <button type="button" onClick={playPrev} aria-label="Previous verse" className={cn(iconButton, "h-10 w-10 text-foreground hover:bg-muted")}>
+                <SkipBack className="h-5 w-5 fill-current" />
+              </button>
+              {playButton("lg")}
+              <button type="button" onClick={() => playNext()} aria-label="Next verse" className={cn(iconButton, "h-10 w-10 text-foreground hover:bg-muted")}>
+                <SkipForward className="h-5 w-5 fill-current" />
+              </button>
+              <button type="button" onClick={cycleRate} aria-label={`Speed ${playbackRate}×. Change speed`} title="Playback speed" className={cn(iconButton, "h-9 min-w-9 px-1 text-xs font-semibold tabular-nums hover:bg-muted", playbackRate !== 1 ? "text-foreground" : "text-muted-foreground")}>
+                {playbackRate}×
+              </button>
             </div>
+            <ProgressBar currentTime={surahCurrentTime} duration={surahDuration} onSeek={seekSurah} className="w-full" />
+          </div>
 
-            {/* Full Player Drawer */}
-            <FullPlayer />
-        </>
-    );
-};
+          <div className="flex items-center justify-end gap-1">
+            <Popover open={volumeOpen} onOpenChange={setVolumeOpen}>
+              <PopoverTrigger asChild>
+                <button type="button" aria-label="Volume" className={cn(iconButton, "h-9 w-9 text-muted-foreground hover:bg-muted hover:text-foreground")} onDoubleClick={toggleMute}>
+                  {volume === 0 ? <VolumeX className="h-4 w-4" /> : volume < 0.5 ? <Volume1 className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+                </button>
+              </PopoverTrigger>
+              <PopoverContent side="top" align="center" className="z-[110] w-12 p-3">
+                <div className="flex h-28 justify-center">
+                  <Slider.Root className="relative flex h-full w-4 touch-none select-none flex-col items-center" value={[volume * 100]} max={100} step={1} orientation="vertical" onValueChange={(v) => setVolume(v[0] / 100)} aria-label="Volume">
+                    <Slider.Track className="relative w-1.5 grow rounded-full bg-muted">
+                      <Slider.Range className="absolute bottom-0 w-full rounded-full bg-foreground" />
+                    </Slider.Track>
+                    <Slider.Thumb className="block h-3 w-3 rounded-full bg-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+                  </Slider.Root>
+                </div>
+              </PopoverContent>
+            </Popover>
+            <button type="button" onClick={isPipOpen ? closePip : openPip} aria-label="Picture in picture" title="Picture in picture" aria-pressed={isPipOpen} className={cn(iconButton, "hidden h-9 w-9 hover:bg-muted lg:grid", isPipOpen ? "text-foreground" : "text-muted-foreground")}>
+              <PictureInPicture2 className="h-4 w-4" />
+            </button>
+            <button type="button" onClick={toggleFocus} aria-label="Focus mode" title="Focus mode" aria-pressed={isFocusMode} className={cn(iconButton, "hidden h-9 w-9 hover:bg-muted lg:grid", isFocusMode ? "text-foreground" : "text-muted-foreground")}>
+              <Maximize2 className="h-4 w-4" />
+            </button>
+            <button type="button" onClick={openFull} aria-label="Open full player" title="Full player" className={cn(iconButton, "h-9 w-9 text-muted-foreground hover:bg-muted hover:text-foreground")}>
+              <ChevronUp className="h-5 w-5" />
+            </button>
+            <button type="button" onClick={closePlayer} aria-label="Close player" title="Close player" className={cn(iconButton, "h-9 w-9 text-muted-foreground hover:bg-muted hover:text-foreground")}>
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </div>
 
-export default GlobalAudioPlayer;
+      <FullPlayer />
+    </>
+  );
+}

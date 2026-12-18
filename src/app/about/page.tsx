@@ -10,7 +10,7 @@ import { useSmartBack } from "@/hooks/use-smart-back";
  */
 const About = () => {
   const router = useRouter();
-  const handleBack = useSmartBack("/home");
+  const handleBack = useSmartBack("/");
 
   const sections = [
     {

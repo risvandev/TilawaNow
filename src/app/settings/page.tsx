@@ -27,7 +27,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Settings as SettingsIcon, Moon, Sun, User, BookOpen, Volume2, Play, Loader2, Square, ChevronLeft, ChevronRight, ChevronDown, Heart, HelpCircle, Mail, Users, Instagram } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useToast } from "@/hooks/use-toast";
-import { getTranslationsByLanguage, AVAILABLE_RECITERS, AVAILABLE_TRANSLATIONS, AVAILABLE_WBW_LANGUAGES } from "@/lib/quran-api";
+import { getTranslationsByLanguage, AVAILABLE_RECITERS, DEFAULT_RECITER_ID, getPreferredReciterId, setPreferredReciterId, AVAILABLE_TRANSLATIONS, AVAILABLE_WBW_LANGUAGES } from "@/lib/quran-api";
 import { YourDataPanel } from "@/components/settings/YourDataPanel";
 
 declare global {
@@ -63,7 +63,7 @@ const Settings = () => {
   const [isTranslationDropdownOpen, setIsTranslationDropdownOpen] = useState(false);
   const [quranScript, setQuranScript] = useState("text_uthmani");
   const [nightMode, setNightMode] = useState(false);
-  const [reciterId, setReciterId] = useState(1);
+  const [reciterId, setReciterId] = useState(DEFAULT_RECITER_ID);
   const [wbwLanguage, setWbwLanguage] = useState("en");
   const [showTransliteration, setShowTransliteration] = useState(true);
   const [tafsirId, setTafsirId] = useState("169"); // Default to Ibn Kathir (en)
@@ -91,8 +91,7 @@ const Settings = () => {
 
   const loadLocalSettings = () => {
     // Load reciter preference
-    const savedReciter = localStorage.getItem("reciterId");
-    if (savedReciter) setReciterId(parseInt(savedReciter));
+    setReciterId(getPreferredReciterId());
 
     // Theme is managed by next-themes natively.
 
@@ -540,7 +539,7 @@ const Settings = () => {
                           value={reciterId.toString()}
                           onValueChange={(value) => {
                             setReciterId(parseInt(value));
-                            localStorage.setItem("reciterId", value);
+                            setPreferredReciterId(parseInt(value, 10));
                             toast({
                               title: "Reciter Updated",
                               description: "Audio selection has been saved.",

@@ -6,7 +6,7 @@
 
 import type { Metadata } from "next";
 import Script from "next/script";
-import { Inter } from "next/font/google";
+import { Amiri, Aref_Ruqaa, Inter } from "next/font/google";
 import "@/index.css";
 import { Providers } from "@/components/Providers";
 import { ClientLayout } from "@/components/layout/ClientLayout";
@@ -14,6 +14,9 @@ import { Analytics } from "@vercel/analytics/react";
 
 
 const inter = Inter({ subsets: ["latin"] });
+// Arabic text and surah covers. Self-hosted by Next, so no request to Google.
+const amiri = Amiri({ weight: ["400", "700"], subsets: ["arabic", "latin"], variable: "--font-amiri", display: "swap" });
+const arefRuqaa = Aref_Ruqaa({ weight: ["400", "700"], subsets: ["arabic"], variable: "--font-ruqaa", display: "swap" });
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://tilawanow.vercel.app"),
@@ -54,7 +57,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning data-scroll-behavior="smooth">
+    <html lang="en" className={`${amiri.variable} ${arefRuqaa.variable}`} suppressHydrationWarning data-scroll-behavior="smooth">
       <head>
         <link rel="preconnect" href="https://verses.quran.com" />
         <link rel="preconnect" href="https://api.quran.com" />

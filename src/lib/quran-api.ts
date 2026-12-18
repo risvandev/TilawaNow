@@ -394,22 +394,34 @@ export const fetchSurahOverview = async (
 
 // Core Reciters with known good segment data
 // IDs based on Quran.com API v4
+// IDs are Quran.com recitation IDs. `short` is used on cards and in the player.
 export const AVAILABLE_RECITERS = [
-  { id: 7, name: "Mishary Rashid Alafasy (Default)", style: "Murattal" },
-  { id: 1, name: "Mahmoud Khalil Al-Husary", style: "Murattal" },
-  { id: 2, name: "AbdulBaset AbdulSamad", style: "Murattal" },
-  { id: 4, name: "Abu Bakr al-Shatri", style: "Murattal" },
-  { id: 3, name: "Abdur-Rahman as-Sudais", style: "Murattal" },
-  { id: 5, name: "Hani Ar-Rifai", style: "Murattal" },
-  { id: 10, name: "Saud Al-Shuraim", style: "Murattal" },
-  { id: 9, name: "Mohamed Siddiq Al-Minshawi", style: "Murattal" },
+  { id: 7, name: "Mishary Rashid Alafasy (Default)", short: "Mishary Alafasy", style: "Murattal" },
+  { id: 2, name: "AbdulBaset AbdulSamad", short: "AbdulBaset", style: "Murattal" },
+  { id: 1, name: "AbdulBaset AbdulSamad (Mujawwad)", short: "AbdulBaset (Mujawwad)", style: "Mujawwad" },
+  { id: 4, name: "Abu Bakr al-Shatri", short: "Abu Bakr al-Shatri", style: "Murattal" },
+  { id: 3, name: "Abdur-Rahman as-Sudais", short: "As-Sudais", style: "Murattal" },
+  { id: 5, name: "Hani Ar-Rifai", short: "Hani Ar-Rifai", style: "Murattal" },
+  { id: 10, name: "Saud Al-Shuraim", short: "Saud Al-Shuraim", style: "Murattal" },
+  { id: 9, name: "Mohamed Siddiq Al-Minshawi", short: "Al-Minshawi", style: "Murattal" },
 ];
 
+export const DEFAULT_RECITER_ID = 7;
+export const RECITER_CHANGED_EVENT = "tilawa:reciter-changed";
+
 export const getPreferredReciterId = (): number => {
-  if (typeof window === "undefined") return 7; // Default for SSR
-  const saved = localStorage.getItem("reciterId");
-  return saved ? parseInt(saved, 10) : 7; // Default to Mishary Rashid Alafasy (ID 7)
+  if (typeof window === "undefined") return DEFAULT_RECITER_ID;
+  const saved = parseInt(localStorage.getItem("reciterId") || "", 10);
+  return AVAILABLE_RECITERS.some((r) => r.id === saved) ? saved : DEFAULT_RECITER_ID;
 };
+
+export const setPreferredReciterId = (reciterId: number) => {
+  localStorage.setItem("reciterId", String(reciterId));
+  window.dispatchEvent(new Event(RECITER_CHANGED_EVENT));
+};
+
+export const getReciterShortName = (reciterId: number) =>
+  AVAILABLE_RECITERS.find((r) => r.id === reciterId)?.short ?? `Reciter ${reciterId}`;
 
 // Quran Statistics
 export const QURAN_STATS = {
