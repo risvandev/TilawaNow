@@ -2,7 +2,7 @@
 
 import { memo } from "react";
 import Link from "next/link";
-import { ArrowDownToLine, BookOpen, Download, Loader2, MoreVertical, Pause, Play, Trash2, X } from "lucide-react";
+import { ArrowDownToLine, BookOpen, Download, ListEnd, ListPlus, ListStart, Loader2, MoreVertical, Pause, Play, Share2, Trash2, X } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,8 +17,12 @@ import { cn } from "@/lib/utils";
 
 export type DownloadState = "saved" | "downloading" | "queued" | "none";
 
+type SurahAction = (surah: Surah, reciterId: number) => void;
+
 export interface SurahCardProps {
   surah: Surah;
+  /** The recitation this card plays, downloads and saves. */
+  reciterId: number;
   /** Seconds, when known. */
   length?: number;
   /** 0–1, how far listening reached. */
@@ -32,18 +36,22 @@ export interface SurahCardProps {
   isCurrent: boolean;
   isPlaying: boolean;
   isPending: boolean;
-  onPlay: (surah: Surah) => void;
+  onPlay: SurahAction;
   onTogglePlay: () => void;
-  onDownload?: (surah: Surah) => void;
-  onRemoveDownload?: (surah: Surah) => void;
+  onPlayNext?: SurahAction;
+  onAddToQueue?: SurahAction;
+  onSave?: SurahAction;
+  onShare?: SurahAction;
+  onDownload?: SurahAction;
+  onRemoveDownload?: SurahAction;
   onRemove?: (surah: Surah) => void;
   removeLabel?: string;
   className?: string;
 }
 
 function SurahCardInner({
-  surah, length, progress, detail, href, download, isCurrent, isPlaying, isPending,
-  onPlay, onTogglePlay, onDownload, onRemoveDownload, onRemove, removeLabel = "Remove from history", className,
+  surah, reciterId, length, progress, detail, href, download, isCurrent, isPlaying, isPending,
+  onPlay, onTogglePlay, onPlayNext, onAddToQueue, onSave, onShare, onDownload, onRemoveDownload, onRemove, removeLabel = "Remove from history", className,
 }: SurahCardProps) {
   const link = href ?? `/read/${surah.id}`;
   const playing = isCurrent && isPlaying;
@@ -79,7 +87,7 @@ function SurahCardInner({
 
         <button
           type="button"
-          onClick={() => (isCurrent ? onTogglePlay() : onPlay(surah))}
+          onClick={() => (isCurrent ? onTogglePlay() : onPlay(surah, reciterId))}
           aria-label={playLabel}
           title={playLabel}
           className={cn(
@@ -118,16 +126,37 @@ function SurahCardInner({
             <MoreVertical className="h-4 w-4" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuItem onSelect={() => (isCurrent ? onTogglePlay() : onPlay(surah))} className="gap-3">
+            <DropdownMenuItem onSelect={() => (isCurrent ? onTogglePlay() : onPlay(surah, reciterId))} className="gap-3">
               {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
               {playing ? "Pause" : "Play"}
             </DropdownMenuItem>
+            {onPlayNext && !isCurrent && (
+              <DropdownMenuItem onSelect={() => onPlayNext(surah, reciterId)} className="gap-3">
+                <ListStart className="h-4 w-4" />Play next
+              </DropdownMenuItem>
+            )}
+            {onAddToQueue && !isCurrent && (
+              <DropdownMenuItem onSelect={() => onAddToQueue(surah, reciterId)} className="gap-3">
+                <ListEnd className="h-4 w-4" />Add to queue
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem asChild className="gap-3">
               <Link href={link}><BookOpen className="h-4 w-4" />Open reader</Link>
             </DropdownMenuItem>
+            {(onSave || onShare) && <DropdownMenuSeparator />}
+            {onSave && (
+              <DropdownMenuItem onSelect={() => onSave(surah, reciterId)} className="gap-3">
+                <ListPlus className="h-4 w-4" />Save to playlist
+              </DropdownMenuItem>
+            )}
+            {onShare && (
+              <DropdownMenuItem onSelect={() => onShare(surah, reciterId)} className="gap-3">
+                <Share2 className="h-4 w-4" />Share
+              </DropdownMenuItem>
+            )}
             {(onDownload || onRemoveDownload) && <DropdownMenuSeparator />}
             {download === "none" && onDownload && (
-              <DropdownMenuItem onSelect={() => onDownload(surah)} className="gap-3">
+              <DropdownMenuItem onSelect={() => onDownload(surah, reciterId)} className="gap-3">
                 <Download className="h-4 w-4" />Download for offline
               </DropdownMenuItem>
             )}
@@ -137,7 +166,7 @@ function SurahCardInner({
               </DropdownMenuItem>
             )}
             {download === "saved" && onRemoveDownload && (
-              <DropdownMenuItem onSelect={() => onRemoveDownload(surah)} className="gap-3">
+              <DropdownMenuItem onSelect={() => onRemoveDownload(surah, reciterId)} className="gap-3">
                 <Trash2 className="h-4 w-4" />Remove download
               </DropdownMenuItem>
             )}

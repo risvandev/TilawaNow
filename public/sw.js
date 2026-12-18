@@ -15,6 +15,7 @@ const API_ORIGIN = "https://api.quran.com";
 const MEDIA_ORIGINS = new Set([
   "https://verses.quran.com",
   "https://verses.quran.foundation",
+  "https://mirrors.quranicaudio.com", // Al-Husary
 ]);
 const NETWORK_TIMEOUT_MS = 6000;
 const MAX_SAVED_PAGES = 60;

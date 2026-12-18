@@ -13,7 +13,6 @@ import { ScrollButtons } from "@/components/ScrollButtons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  Search,
   Play,
   Pause,
   ChevronLeft,
@@ -65,13 +64,11 @@ import {
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
 import { useSidebar } from "@/components/layout/AppSidebar";
-import { useKhatmah } from "@/contexts/KhatmahContext";
 import { useBookmarks } from "@/contexts/BookmarksContext";
 import { useReadingTracker } from "@/contexts/ReadingTrackerContext";
 import { useAICompanion } from "@/contexts/AICompanionContext";
 import { ReadingIndicator } from "@/components/ReadingIndicator";
 import { VerseTafsirModal } from "@/components/VerseTafsirModal";
-import Fuse from "fuse.js";
 import { useToast } from "@/hooks/use-toast";
 import { usePrefetch } from "@/hooks/use-prefetch";
 import { Virtuoso, VirtuosoGrid } from "react-virtuoso";
@@ -532,242 +529,6 @@ const VerseRow = React.memo(({
   );
 });
 
-// Surah List Component
-const SurahList = ({ initialQuery }: { initialQuery: string }) => {
-  const { prefetchSurahData } = usePrefetch();
-  const { data: surahs = [], isLoading: isSurahsLoading, isError, refetch } = useSurahs();
-  const { toggleMark, isMarked } = useBookmarks();
-  const [searchQuery, setSearchQuery] = useState(initialQuery);
-  const { isKhatmahActive, currentProgress, isLoading: isKhatmahLoading, startKhatmah, stopKhatmah, restartKhatmah } = useKhatmah();
-  const router = useRouter();
-  const { isExpanded } = useSidebar();
-  const isSidebarOpen = isExpanded; // Ignore hover to prevent layout thrashing on heavy pages
-
-  const fuse = new Fuse(surahs, {
-    keys: ["name_simple", "name_arabic", "translated_name.name", "id", "revelation_place"],
-    threshold: 0.4,
-    distance: 100,
-  });
-
-  const filteredSurahs = !searchQuery 
-    ? surahs 
-    : fuse.search(searchQuery).map(result => result.item);
-
-  if (isSurahsLoading) {
-    return (
-      <div className="flex items-center justify-center min-h-[400px]">
-        <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
-  }
-
-  if (isError && !surahs.length) {
-    return (
-      <div role="alert" className="container mx-auto px-6 py-8 text-center">
-        <p>Could not load the Surah list.</p>
-        <Button variant="outline" className="mt-4" onClick={() => refetch()}>Try again</Button>
-      </div>
-    );
-  }
-
-  return (
-    <div className={cn(
-      "relative container mx-auto px-4 md:px-6 py-8 transition-all duration-300",
-      !isSidebarOpen ? "max-w-7xl" : "max-w-5xl"
-    )}>
-      {/* Ambient Mac-like Glows */}
-      <div className="absolute top-0 left-0 w-[50vw] h-[50vh] rounded-full bg-primary/10 blur-[120px] pointer-events-none opacity-60 mix-blend-screen z-0" />
-      <div className="absolute top-[30vh] right-0 w-[40vw] h-[40vh] rounded-full bg-premium-accent/10 blur-[120px] pointer-events-none opacity-50 mix-blend-screen z-0" />
-      
-      <div className="relative z-10">
-        <div className="mb-6 md:mb-8 flex items-center justify-between gap-2 md:gap-4 p-4 md:p-0 bg-secondary/30 md:bg-transparent backdrop-blur-xl md:backdrop-blur-none rounded-[2rem] md:rounded-none border border-white/10 md:border-transparent shadow-lg shadow-black/20 md:shadow-none animate-fade-in-up mt-2 md:mt-0">
-          <div className="flex-1 min-w-0 shrink-0">
-            <p className="md:hidden text-[10px] text-muted-foreground/80 font-bold tracking-wider uppercase mb-0.5">
-              {QURAN_STATS.totalSurahs} Surahs
-            </p>
-            <h1 className="text-xl md:text-3xl font-extrabold text-foreground mb-0 md:mb-2 whitespace-nowrap">
-              Read Quran
-            </h1>
-            <p className="hidden md:block text-sm md:text-base text-muted-foreground whitespace-nowrap">
-              {QURAN_STATS.totalSurahs} Surahs • {QURAN_STATS.totalAyahs.toLocaleString()} Ayahs
-            </p>
-          </div>
-
-        <div className="flex items-center gap-2 md:gap-3 shrink-0">
-          {currentProgress && (
-            <Button
-              variant="outline"
-              size="icon"
-              className="text-destructive border-white/10 bg-secondary/40 backdrop-blur-xl hover:text-destructive hover:bg-destructive/10 hover:border-destructive/30 h-10 w-10 md:h-10 md:w-10 rounded-full md:rounded-xl shrink-0 shadow-lg"
-              onClick={async () => {
-                if (confirm("Are you sure you want to restart your Khatmah from the beginning?")) {
-                  await restartKhatmah();
-                }
-              }}
-              disabled={isKhatmahLoading}
-              title="Restart Khatmah"
-            >
-              <RotateCcw className="w-4 h-4 md:w-4 md:h-4" />
-            </Button>
-          )}
-
-          <Button
-            variant="hero"
-            className="gap-1.5 md:gap-2 shadow-lg shadow-primary/20 h-10 px-3 md:h-10 md:px-4 text-xs md:text-sm shrink-0 rounded-full md:rounded-xl"
-            onClick={async () => {
-              if (isKhatmahActive) {
-                stopKhatmah();
-              } else {
-                await startKhatmah();
-                const targetSurah = currentProgress?.surah_id || 1;
-                router.push(`/read/${targetSurah}`);
-              }
-            }}
-            disabled={isKhatmahLoading}
-          >
-            {isKhatmahLoading ? (
-              <Loader2 className="w-4 h-4 md:w-4 md:h-4 animate-spin" />
-            ) : isKhatmahActive ? (
-              <>
-                <Pause className="w-4 h-4 md:w-4 md:h-4" />
-                <span className="md:hidden font-bold tracking-wide">Stop</span>
-                <span className="hidden md:inline font-bold">Stop Khatmah</span>
-              </>
-            ) : (
-              <>
-                <Play className="w-4 h-4 md:w-4 md:h-4" />
-                <span className="md:hidden font-bold tracking-wide">{currentProgress ? "Resume" : "Khatmah"}</span>
-                <span className="hidden md:inline font-bold">{currentProgress ? "Resume Khatmah" : "Start Khatmah"}</span>
-              </>
-            )}
-          </Button>
-        </div>
-      </div>
-
-      <div className="relative mb-12 max-w-2xl mx-auto group/search">
-        <div className="absolute inset-0 bg-gradient-to-r from-primary/20 via-premium-accent/20 to-primary/20 rounded-full blur-xl opacity-0 group-hover/search:opacity-100 transition-opacity duration-500 pointer-events-none" />
-        <div className="relative flex items-center bg-black/80 backdrop-blur-3xl border border-white/10 shadow-2xl rounded-full overflow-hidden focus-within:ring-2 focus-within:ring-primary/50 focus-within:border-primary/50 transition-all duration-300">
-          <Search className="absolute left-5 w-5 h-5 text-muted-foreground group-focus-within/search:text-primary transition-colors" />
-          <Input
-            type="text"
-            aria-label="Search Surahs"
-            placeholder="Search Surahs..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-14 pr-6 h-14 bg-transparent border-none text-foreground placeholder:text-muted-foreground focus-visible:ring-0 text-base"
-          />
-        </div>
-      </div>
-
-      {filteredSurahs.length === 0 && <p role="status" className="text-center">No Surahs match your search.</p>}
-      <VirtuosoGrid
-        useWindowScroll
-        data={filteredSurahs}
-        listClassName="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-4"
-        itemContent={(index, surah) => {
-          const marked = isMarked(surah.id, null, 'surah');
-          return (
-            <Link
-              key={surah.id}
-              href={`/read/${surah.id}`}
-              onMouseEnter={() => prefetchSurahData(surah.id)}
-              className="group relative flex flex-row md:flex-col items-center md:items-stretch bg-gradient-to-br from-white/[0.04] to-white/[0.01] border border-white/[0.05] rounded-[1.5rem] md:rounded-[2rem] overflow-hidden hover:shadow-2xl hover:shadow-primary/5 hover:border-primary/20 hover:scale-[1.02] transition-all duration-500 opacity-0 animate-fade-in p-4 md:p-0 h-full"
-              style={{ animationDelay: `${(index % 20) * 30}ms`, animationFillMode: "forwards" }}
-            >
-              <button
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  toggleMark(surah.id, null, 'surah');
-                }}
-                className={cn(
-                  "absolute top-4 right-4 z-10 px-3 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider transition-all duration-300 border backdrop-blur-sm hidden md:block",
-                  marked
-                    ? "bg-premium-accent border-premium-accent text-white shadow-lg shadow-premium-accent/25"
-                    : "bg-background/40 border-white/20 text-white/70 hover:bg-background/60 hover:border-white/40"
-                )}
-              >
-                {marked ? 'Marked' : 'Mark'}
-              </button>
- 
-              <div 
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  toggleMark(surah.id, null, 'surah');
-                }}
-                className={cn(
-                  "md:hidden w-12 h-12 shrink-0 rounded-[1rem] flex items-center justify-center font-bold text-sm mr-4 transition-all duration-500 cursor-pointer active:scale-90",
-                  marked 
-                    ? "bg-premium-accent text-white shadow-lg shadow-premium-accent/20" 
-                    : "bg-white/[0.03] text-muted-foreground group-hover:bg-primary/10 group-hover:text-primary group-hover:shadow-lg"
-                )}
-              >
-                {surah.id}
-              </div>
- 
-              <div className="hidden md:flex aspect-video md:aspect-[3/2] w-full bg-gradient-to-b from-primary/5 to-transparent items-center justify-center p-4 relative group-hover:from-primary/10 transition-colors duration-300">
-                <div 
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    toggleMark(surah.id, null, 'surah');
-                  }}
-                  className={cn(
-                    "absolute top-4 left-4 w-10 h-10 rounded-lg backdrop-blur-sm border flex items-center justify-center font-bold shadow-sm transition-all duration-300 cursor-pointer active:scale-95 z-20",
-                    marked
-                      ? "bg-premium-accent border-premium-accent text-white shadow-lg shadow-premium-accent/25"
-                      : "bg-background/50 border-border text-foreground hover:bg-background/80"
-                  )}
-                  title={marked ? "Unmark Surah" : "Mark Surah"}
-                >
-                  {surah.id}
-                </div>
-                <p className="font-arabic text-4xl md:text-5xl text-foreground/90 group-hover:text-primary transition-colors duration-300 drop-shadow-sm text-center leading-relaxed py-4 translate-y-4">
-                  {surah.name_arabic}
-                </p>
-              </div>
-
-              <div className="flex-1 min-w-0 flex flex-row md:flex-col items-center md:items-stretch justify-between md:p-5 md:pt-2">
-                <div className="min-w-0 pr-2">
-                  <h3 className="font-extrabold text-base md:text-xl text-foreground tracking-tight group-hover:text-primary transition-colors duration-500 truncate mb-0.5">
-                    {surah.name_simple}
-                  </h3>
-                  <p className="text-xs md:text-sm text-muted-foreground truncate font-medium opacity-80">
-                    {surah.translated_name.name}
-                  </p>
-                </div>
-
-                <div className="flex flex-col items-end shrink-0 md:hidden">
-                  <span className="font-arabic text-2xl text-foreground/90 group-hover:text-primary transition-colors duration-500 mb-1 drop-shadow-sm">
-                    {surah.name_arabic}
-                  </span>
-                  <span className="text-[9px] text-muted-foreground/60 uppercase tracking-[0.2em] font-bold">
-                    {surah.verses_count} Ayahs
-                  </span>
-                </div>
-
-                <div className="hidden md:flex items-center justify-between mt-3 pt-3 border-t border-white/[0.05]">
-                  <span className="text-[10px] text-muted-foreground uppercase tracking-wider font-bold">
-                    {surah.verses_count} Ayahs
-                  </span>
-                  <span className="text-[10px] text-muted-foreground uppercase tracking-wider font-bold opacity-60">
-                    {surah.revelation_place}
-                  </span>
-                </div>
-              </div>
-
-              <div className="absolute inset-0 opacity-0 group-hover:opacity-100 pointer-events-none bg-gradient-to-tr from-transparent via-white/5 to-transparent transition-opacity duration-500" />
-            </Link>
-          );
-        }}
-      />
-      </div>
-    </div>
-  );
-};
-
-// Surah Reader Component
 const SurahReader = ({ surahId }: { surahId: number }) => {
   const { toast } = useToast();
   const { prefetchSurahData } = usePrefetch();
@@ -1576,15 +1337,10 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
 };
 
 const ReadQuran = () => {
-  const query = useSearchParams().get("q")?.trim() ?? "";
   const { surahId } = useParams();
-  if (surahId) {
-    const sIdStr = Array.isArray(surahId) ? surahId[0] : surahId;
-    const sId = /^\d+$/.test(sIdStr) ? Number(sIdStr) : 0;
-    return <SurahReader key={sId} surahId={sId} />;
-  }
-  return <SurahList key={query} initialQuery={query} />;
+  const sIdStr = Array.isArray(surahId) ? surahId[0] : surahId ?? "";
+  const sId = /^\d+$/.test(sIdStr) ? Number(sIdStr) : 0;
+  return <SurahReader key={sId} surahId={sId} />;
 };
 
 export default ReadQuran;
-// trigger recompile

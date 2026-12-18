@@ -159,17 +159,4 @@ export function usePlaySurah() {
   return { play, pendingSurahId };
 }
 
-// --- Which reciter is playing ----------------------------------------------
-
-// Folder of each reciter's verse audio on verses.quran.com.
-const RECITER_AUDIO_FOLDERS: [string, number][] = [
-  ["Alafasy/", 7], ["AbdulBaset/Murattal/", 2], ["AbdulBaset/Mujawwad/", 1], ["Shatri/", 4],
-  ["Sudais/", 3], ["Rifai/", 5], ["Shuraym/", 10], ["Minshawi/Murattal/", 9],
-];
-
-/** The reciter of a verse audio URL, or null when it isn't one of ours. */
-export function reciterFromAudioUrl(url: string | undefined | null): number | null {
-  if (!url) return null;
-  const path = url.replace(/^https?:\/\/[^/]+\//, "").replace(/^\/+/, "");
-  return RECITER_AUDIO_FOLDERS.find(([folder]) => path.startsWith(folder))?.[1] ?? null;
-}
+export { reciterFromAudioUrl } from "@/lib/quran-api";

@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { CheckCircle2, Download, Loader2, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,7 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useDownloads } from "@/contexts/DownloadsContext";
-import { getPreferredReciterId } from "@/lib/quran-api";
+import { usePreferredReciter } from "@/lib/listen";
 import { getReciterName } from "@/lib/offline/downloads";
 import { formatBytes } from "@/lib/offline/format";
 import { cn } from "@/lib/utils";
@@ -20,15 +19,17 @@ import { cn } from "@/lib/utils";
 interface Props {
   surahId: number;
   surahName: string;
+  /** Defaults to the reciter chosen in the picker or settings. */
+  reciterId?: number;
   className?: string;
 }
 
 const pillClass = "h-10 px-3 gap-2 rounded-full bg-secondary/40 border border-white/5 hover:bg-white/10 transition-all";
 
-export function DownloadSurahButton({ surahId, surahName, className }: Props) {
+export function DownloadSurahButton({ surahId, surahName, reciterId: forReciter, className }: Props) {
   const { supported, active, statusOf, getRecord, enqueue, cancel, remove } = useDownloads();
-  const [reciterId, setReciterId] = useState(7);
-  useEffect(() => setReciterId(getPreferredReciterId()), []);
+  const preferred = usePreferredReciter();
+  const reciterId = forReciter ?? preferred;
 
   if (!supported) return null;
 

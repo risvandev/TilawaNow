@@ -15,8 +15,9 @@ import { ReciterPicker } from "@/components/listen/ReciterPicker";
 import { useSurahActions } from "@/components/listen/useSurahActions";
 import { useLastRead, useSurahs } from "@/hooks/use-quran-queries";
 import { JUZ_SURAHS } from "@/lib/listen";
-import { POPULAR_SURAHS, getReciterShortName, type Surah } from "@/lib/quran-api";
-import { removeListening } from "@/lib/user-data/model";
+import { AVAILABLE_RECITERS, POPULAR_SURAHS, getReciterShortName, type Surah } from "@/lib/quran-api";
+import { LISTEN_LATER_ID, removeFromPlaylist, removeListening } from "@/lib/user-data/model";
+import { ReciterAvatar } from "@/components/listen/ReciterAvatar";
 import { updateUserData, useUserData } from "@/lib/user-data/store";
 import { cn } from "@/lib/utils";
 
@@ -30,7 +31,7 @@ const isMeccan = (surah: Surah) => surah.revelation_place.toLowerCase().startsWi
 export default function HomeFeed() {
   const { data: surahs = [], isLoading, isError, refetch } = useSurahs();
   const { reciterId, durations, cardProps } = useSurahActions();
-  const { listening } = useUserData();
+  const { listening, following, playlists } = useUserData();
   const lastRead = useLastRead();
   const [filter, setFilter] = useState<Filter>("all");
 
@@ -42,6 +43,14 @@ export default function HomeFeed() {
     const verse = Number(entry.verse_key.split(":")[1]);
     return [{ entry, surah, verse, progress: verse / surah.verses_count }];
   }).slice(0, 12), [listening, byId]);
+
+  const listenLater = useMemo(() => (playlists.find((p) => p.id === LISTEN_LATER_ID)?.items ?? [])
+    .flatMap((item) => { const surah = byId.get(item.surah_id); return surah ? [{ item, surah }] : []; }), [playlists, byId]);
+
+  const reciters = useMemo(() => [
+    ...following.flatMap((id) => AVAILABLE_RECITERS.filter((r) => r.id === id)),
+    ...AVAILABLE_RECITERS.filter((r) => !following.includes(r.id)),
+  ], [following]);
 
   const popular = useMemo(() => POPULAR_IDS.flatMap((id) => byId.get(id) ?? []), [byId]);
 
@@ -161,6 +170,39 @@ export default function HomeFeed() {
                   />
                 );
               })}
+            </Shelf>
+          )}
+
+          <section aria-labelledby="reciters-row">
+            <div className="mb-3 flex items-center gap-2">
+              <h2 id="reciters-row" className="text-xl font-bold tracking-tight text-foreground">{following.length ? "Your reciters" : "Reciters"}</h2>
+              <Link href="/reciters" className="ml-2 rounded-full px-3 py-1 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground">See all</Link>
+            </div>
+            <ul className="-mx-4 flex gap-4 overflow-x-auto px-4 pb-2 scrollbar-hide md:-mx-0 md:px-0">
+              {reciters.map((reciter) => (
+                <li key={reciter.id} className="w-24 shrink-0 md:w-28">
+                  <Link href={`/reciters/${reciter.id}`} className="block rounded-xl text-center outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    <ReciterAvatar reciterId={reciter.id} className="mx-auto w-full" />
+                    <span className="mt-2 block truncate text-sm font-medium text-foreground">{reciter.short}</span>
+                    <span className="block text-xs text-muted-foreground">{following.includes(reciter.id) ? "Following" : reciter.style}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          {listenLater.length > 0 && (
+            <Shelf title="Listen later" action={{ label: "See all", href: `/playlist/${LISTEN_LATER_ID}` }}>
+              {listenLater.map(({ item, surah }) => (
+                <SurahCard
+                  key={`${surah.id}:${item.reciter_id}`}
+                  surah={surah}
+                  {...cardProps(surah, item.reciter_id)}
+                  detail={getReciterShortName(item.reciter_id)}
+                  onRemove={(s) => updateUserData((data) => removeFromPlaylist(data, LISTEN_LATER_ID, s.id, item.reciter_id))}
+                  removeLabel="Remove from Listen later"
+                />
+              ))}
             </Shelf>
           )}
 

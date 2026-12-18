@@ -9,6 +9,7 @@ import { ReadingTrackerProvider } from "@/contexts/ReadingTrackerContext";
 import { SidebarProvider } from "@/components/layout/AppSidebar";
 import GlobalAudioPlayer from "@/components/GlobalAudioPlayer";
 import { ListeningTracker } from "@/components/listen/ListeningTracker";
+import { UpNextProvider } from "@/contexts/UpNextContext";
 import { GlobalPrefetch } from "@/components/GlobalPrefetch";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -75,12 +76,14 @@ export function Providers({ children }: { children: React.ReactNode }) {
                     <AICompanionProvider>
                       <AudioPlayerProvider>
                         <KhatmahProvider>
-                          <SidebarProvider>
-                              {children}
-                          </SidebarProvider>
-                          <GlobalAudioPlayer />
-                          <ListeningTracker />
-                          <GlobalPrefetch />
+                          <UpNextProvider>
+                            <SidebarProvider>
+                                {children}
+                            </SidebarProvider>
+                            <GlobalAudioPlayer />
+                            <ListeningTracker />
+                            <GlobalPrefetch />
+                          </UpNextProvider>
                         </KhatmahProvider>
 
                       </AudioPlayerProvider>

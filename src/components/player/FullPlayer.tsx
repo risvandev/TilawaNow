@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import {
     Play, Pause, SkipForward, SkipBack, X,
     Loader2, Repeat, Repeat1, Gauge, ChevronDown,
-    ListMusic, Volume2, Volume1, VolumeX, PictureInPicture2
+    ListMusic, ListPlus, Share2, Volume2, Volume1, VolumeX, PictureInPicture2
 } from "lucide-react";
 import * as Slider from "@radix-ui/react-slider";
 import {
@@ -29,7 +29,10 @@ import { usePipPlayer } from "@/hooks/usePipPlayer";
 import { useRouter } from "next/navigation";
 import { SurahCover } from "@/components/listen/SurahCover";
 import { reciterFromAudioUrl } from "@/lib/listen";
-import { getReciterShortName } from "@/lib/quran-api";
+import { getPreferredReciterId, getReciterShortName } from "@/lib/quran-api";
+import { shareRecitation } from "@/lib/share";
+import { openSaveDialog } from "@/components/listen/SaveToPlaylistDialog";
+import { UpNextPanel } from "./UpNextPanel";
 
 const FullPlayer: React.FC = () => {
     const {
@@ -319,7 +322,28 @@ const FullPlayer: React.FC = () => {
                                 )}
                             >
                                 <ListMusic className="w-4 h-4" />
-                                <span className="text-xs font-medium">Queue</span>
+                                <span className="text-xs font-medium">Verses</span>
+                            </Button>
+
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => openSaveDialog({ surahId: currentSurah.id, reciterId: reciterId ?? getPreferredReciterId(), surahName: currentSurah.name_simple })}
+                                className="gap-2 rounded-lg h-9 px-3 text-muted-foreground hover:bg-secondary"
+                            >
+                                <ListPlus className="w-4 h-4" />
+                                <span className="text-xs font-medium">Save</span>
+                            </Button>
+
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => void shareRecitation(currentSurah.name_simple, currentSurah.id, reciterId ?? getPreferredReciterId(), verseNumber)}
+                                className="gap-2 rounded-lg h-9 px-3 text-muted-foreground hover:bg-secondary"
+                                title="Share a link to this verse"
+                            >
+                                <Share2 className="w-4 h-4" />
+                                <span className="text-xs font-medium">Share</span>
                             </Button>
                         </div>
 
@@ -361,12 +385,14 @@ const FullPlayer: React.FC = () => {
                             </Popover>
                         </div>
 
-                        {/* Queue Panel */}
+                        {/* Verse list */}
                         {showQueue && (
-                            <div className="w-full max-w-lg mx-auto glass-card overflow-hidden animate-fade-in">
+                            <div className="w-full max-w-lg mx-auto glass-card overflow-hidden animate-fade-in mb-8">
                                 <PlayerQueue />
                             </div>
                         )}
+
+                        <UpNextPanel onNavigate={() => setFullPlayerOpen(false)} />
                     </div>
                 </div>
             </DialogContent>

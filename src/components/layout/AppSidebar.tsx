@@ -13,6 +13,7 @@ import {
   Library,
   Mail,
   Menu,
+  Mic2,
   Search,
   Settings,
   Sparkles,
@@ -24,6 +25,10 @@ import { usePrefetch } from "@/hooks/use-prefetch";
 import { useAudioPlayer } from "@/contexts/AudioPlayerContext";
 import { useVisualViewport } from "@/hooks/useVisualViewport";
 import { GlobalSearch } from "@/components/layout/GlobalSearch";
+import { SaveToPlaylistDialog } from "@/components/listen/SaveToPlaylistDialog";
+import { ReciterAvatar } from "@/components/listen/ReciterAvatar";
+import { getReciterShortName } from "@/lib/quran-api";
+import { useUserData } from "@/lib/user-data/store";
 
 // --- Sidebar state ----------------------------------------------------------
 
@@ -86,6 +91,7 @@ interface NavItem { icon: LucideIcon; label: string; path: string }
 
 const primaryNav: NavItem[] = [
   { icon: Home, label: "Home", path: "/" },
+  { icon: Mic2, label: "Reciters", path: "/reciters" },
   { icon: Library, label: "Library", path: "/library" },
   { icon: Download, label: "Downloads", path: "/downloads" },
 ];
@@ -195,6 +201,37 @@ const SidebarLink = ({ item, expanded }: { item: NavItem; expanded: boolean }) =
   );
 };
 
+const FollowingList = () => {
+  const { following } = useUserData();
+  const pathname = usePathname() ?? "/";
+  if (!following.length) return null;
+  return (
+    <>
+      <hr className="my-3 border-border" />
+      <h2 className="px-3 pb-1 text-sm font-semibold text-foreground">Following</h2>
+      <div className="space-y-0.5">
+        {following.map((id) => {
+          const active = pathname === `/reciters/${id}`;
+          return (
+            <Link
+              key={id}
+              href={`/reciters/${id}`}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "flex h-10 items-center gap-4 rounded-xl px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                active ? "bg-muted font-medium" : "text-foreground/80 hover:bg-muted/60",
+              )}
+            >
+              <ReciterAvatar reciterId={id} className="h-6 w-6" />
+              <span className="truncate">{getReciterShortName(id)}</span>
+            </Link>
+          );
+        })}
+      </div>
+    </>
+  );
+};
+
 const AppSidebar = ({ topOffset }: { topOffset: boolean }) => {
   const { isExpanded } = useSidebar();
 
@@ -210,6 +247,7 @@ const AppSidebar = ({ topOffset }: { topOffset: boolean }) => {
       {isExpanded ? (
         <nav className="flex min-h-full flex-col pb-4 pt-2">
           <div className="space-y-0.5">{primaryNav.map((item) => <SidebarLink key={item.path} item={item} expanded />)}</div>
+          <FollowingList />
           <hr className="my-3 border-border" />
           <div className="space-y-0.5">{studyNav.map((item) => <SidebarLink key={item.path} item={item} expanded />)}</div>
           <hr className="my-3 border-border" />
@@ -308,6 +346,7 @@ export const MainLayout = ({ children, showSidebar = true }: MainLayoutProps) =>
       </div>
       {!isKeyboardVisible && <MobileTabs docked={isFullViewportPage} />}
       <GlobalSearch />
+      <SaveToPlaylistDialog />
     </div>
   );
 };

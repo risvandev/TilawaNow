@@ -20,7 +20,7 @@ const KhatmahContext = createContext<KhatmahContextType | undefined>(undefined);
 export const KhatmahProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const {
         playSurah,
-        setOnPlaylistEnd,
+        onPlaylistEnd,
         currentSurah,
         currentVerseKey,
         isPlaying,
@@ -123,19 +123,11 @@ export const KhatmahProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     }, [currentSurah, playSurah, toast]);
 
-    // Register callback
+    // Continue to the next surah while the Khatmah is on.
     useEffect(() => {
-        if (isKhatmahActive) {
-            setOnPlaylistEnd(() => {
-                console.log("Playlist ended, loading next surah for Khatmah...");
-                playNextSurah();
-            });
-        } else {
-            // We don't unregister explicitly but the callback check in AudioPlayer handles null ref if we wanted.
-            // But simpler: just overwrite it.
-            // Actually, if other features use it, this conflicts. But currently only Khatmah uses it.
-        }
-    }, [isKhatmahActive, setOnPlaylistEnd, playNextSurah]);
+        if (!isKhatmahActive) return;
+        return onPlaylistEnd(() => { void playNextSurah(); });
+    }, [isKhatmahActive, onPlaylistEnd, playNextSurah]);
 
 
     const startKhatmah = async () => {
