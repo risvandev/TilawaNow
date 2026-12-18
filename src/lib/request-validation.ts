@@ -11,8 +11,6 @@ export const contactInput = z.object({
   message: z.string().trim().min(1).max(5000),
 });
 
-export const inviteInput = z.object({ to_email: email });
-
 export const donationInput = z.object({
   amount: z.number().min(1).max(1_000_000).multipleOf(0.01),
   currency: z.enum(["INR", "USD", "EUR", "GBP"]).default("INR"),

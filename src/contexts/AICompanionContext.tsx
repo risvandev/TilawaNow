@@ -1,8 +1,7 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
-import { supabase } from "@/lib/supabase";
-import { useAuth } from "./AuthContext";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { updateUserData, useUserData } from "@/lib/user-data/store";
 
 interface UserAIMemory {
   lastReadAyah: string | null;
@@ -23,85 +22,39 @@ interface AICompanionContextType {
 const AICompanionContext = createContext<AICompanionContextType | undefined>(undefined);
 
 export const AICompanionProvider = ({ children }: { children: React.ReactNode }) => {
-  const { user } = useAuth();
-  const [isLoading, setIsLoading] = useState(true);
-  const [currentContext, setCurrentContext] = useState<{
-    surahId: number | null;
-    ayahNumber: number | null;
-    verseKey: string | null;
-  }>({
+  const { lastReadAyah } = useUserData();
+  const [currentContext, setCurrentContext] = useState<AICompanionContextType["currentContext"]>({
     surahId: null,
     ayahNumber: null,
     verseKey: null,
   });
-
-  const [userAIMemory, setUserAIMemory] = useState<UserAIMemory>({
-    lastReadAyah: null,
-  });
-
-  const refreshMemory = useCallback(async () => {
-    if (!user) return;
-
-    try {
-      // 1. Fetch Profile Data (last read ayah)
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("last_read_ayah")
-        .eq("id", user.id)
-        .single();
-
-      setUserAIMemory({
-        lastReadAyah: profile?.last_read_ayah || null,
-      });
-    } catch (error) {
-      console.error("Error refreshing AI memory:", error);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [user]);
-
-  useEffect(() => {
-    if (user) {
-      refreshMemory();
-    }
-  }, [user, refreshMemory]);
-
-  const timeoutRef = React.useRef<NodeJS.Timeout | null>(null);
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const updateCurrentContext = useCallback((surahId: number, ayahNumber: number, verseKey: string) => {
     setCurrentContext({ surahId, ayahNumber, verseKey });
-    
-    // Periodically update the last_read_ayah in DB for persistence
-    // We debounce this to avoid spamming the DB
+    // Remember where the reader is, without saving on every scroll step.
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
-
-    timeoutRef.current = setTimeout(async () => {
-      if (user) {
-        await supabase.from("profiles").update({ last_read_ayah: verseKey }).eq("id", user.id);
-      }
+    timeoutRef.current = setTimeout(() => {
+      updateUserData((data) => ({ ...data, lastReadAyah: verseKey }));
       timeoutRef.current = null;
-    }, 5000);
-  }, [user]);
-
-  useEffect(() => {
-    return () => {
-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
-    };
+    }, 2000);
   }, []);
 
-  return (
-    <AICompanionContext.Provider
-      value={{
-        currentContext,
-        userAIMemory,
-        updateCurrentContext,
-        refreshMemory,
-        isLoading,
-      }}
-    >
-      {children}
-    </AICompanionContext.Provider>
-  );
+  useEffect(() => () => {
+    if (timeoutRef.current) clearTimeout(timeoutRef.current);
+  }, []);
+
+  const refreshMemory = useCallback(async () => {}, []);
+
+  const value = useMemo<AICompanionContextType>(() => ({
+    currentContext,
+    userAIMemory: { lastReadAyah },
+    updateCurrentContext,
+    refreshMemory,
+    isLoading: false,
+  }), [currentContext, lastReadAyah, updateCurrentContext, refreshMemory]);
+
+  return <AICompanionContext.Provider value={value}>{children}</AICompanionContext.Provider>;
 };
 
 export const useAICompanion = () => {

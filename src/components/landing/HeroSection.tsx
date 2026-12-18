@@ -3,8 +3,7 @@ import { useRouter } from "next/navigation";
 import { getImageProps } from "next/image";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { User, Search, BookOpen, Loader2 } from "lucide-react";
-import { useAuth } from "@/contexts/AuthContext";
+import { Search, BookOpen, Loader2 } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { useSurahs } from "@/hooks/use-quran-queries";
 import { searchVerses, type VerseSearchResult } from "@/lib/quran-api";
@@ -15,7 +14,6 @@ const { props: desktopHero } = getImageProps({ ...heroImage, src: "/hero_section
 const { props: mobileHero } = getImageProps({ ...heroImage, src: "/hero_section.webp_mobile.webp" });
 
 export const HeroSection = () => {
-  const { user } = useAuth();
   const { data: surahs = [] } = useSurahs();
   const [searchQuery, setSearchQuery] = useState("");
   const [verseResults, setVerseResults] = useState<VerseSearchResult[]>([]);
@@ -138,7 +136,7 @@ export const HeroSection = () => {
 
       {/* Navbar */}
       <nav className="absolute top-0 left-0 right-0 z-50 flex items-center justify-between px-4 py-5 md:px-8 md:py-6 container mx-auto">
-        <Link href={user ? "/home" : "/"} className="hover:opacity-90 transition-opacity">
+        <Link href="/" className="hover:opacity-90 transition-opacity">
           <Logo
             className="gap-2.5"
             iconClassName="w-6 h-6 md:w-7 md:h-7"
@@ -161,18 +159,9 @@ export const HeroSection = () => {
         </div>
 
         <div className="absolute right-4 md:right-8 flex items-center gap-1.5 md:gap-3">
-          {user ? (
-            <Button asChild variant="ghost" className="text-foreground hover:bg-secondary/50 gap-2 h-7 md:h-9 px-2 md:px-3 rounded-xl transition-all">
-              <Link href="/settings">
-                <User className="w-3.5 h-3.5 md:w-4 md:h-4" />
-                <span className="text-[10px] md:text-sm font-semibold tracking-wider uppercase">{user.user_metadata.full_name || "Profile"}</span>
-              </Link>
-            </Button>
-          ) : (
-            <Button asChild variant="default" className="bg-foreground text-background hover:bg-foreground/90 h-7 md:h-9 px-3.5 md:px-5 rounded-xl text-[10px] md:text-sm font-bold tracking-[0.08em] uppercase shadow-lg shadow-black/20 hover:shadow-xl hover:-translate-y-0.5 active:translate-y-0 transition-all duration-300">
-              <Link href="/account">Account</Link>
-            </Button>
-          )}
+          <Button asChild variant="default" className="bg-foreground text-background hover:bg-foreground/90 h-7 md:h-9 px-3.5 md:px-5 rounded-xl text-[10px] md:text-sm font-bold tracking-[0.08em] uppercase shadow-lg shadow-black/20 hover:shadow-xl hover:-translate-y-0.5 active:translate-y-0 transition-all duration-300">
+            <Link href="/home">Open app</Link>
+          </Button>
         </div>
       </nav>
 

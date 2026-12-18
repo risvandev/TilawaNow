@@ -1,29 +1,20 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useAuth } from "@/contexts/AuthContext";
 import { useAudioPlayer } from "@/contexts/AudioPlayerContext";
 import { MainLayout } from "@/components/layout/AppSidebar";
 import FocusMode from "@/components/player/FocusMode";
+import { LegacyImportPrompt } from "@/components/LegacyImportPrompt";
 
+const pagesWithoutSidebar = ["/", "/privacy", "/terms", "/donate"];
 
 export function ClientLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { user } = useAuth();
-  
-  const pagesWithoutSidebar = ["/", "/privacy", "/terms", "/account", "/forgot-password", "/reset-password", "/donate"];
 
-  let showSidebar = !pagesWithoutSidebar.includes(pathname);
-
-  // Hide sidebar on About page for guests
-  if (pathname === "/about" && !user) {
-    showSidebar = false;
-  }
-
-  // Hide entirely if it starts with read/explained or info, if you don't want sidebar there
-  if (pathname?.startsWith("/info/") || pathname?.startsWith("/explained/")) {
-    showSidebar = false;
-  }
+  // Pages that read better full width.
+  const showSidebar = !pagesWithoutSidebar.includes(pathname)
+    && !pathname?.startsWith("/info/")
+    && !pathname?.startsWith("/explained/");
 
   const { isFullPlayerOpen, isFocusMode } = useAudioPlayer();
   const showSidebarFinal = showSidebar && !isFocusMode;
@@ -34,8 +25,7 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
         {children}
       </div>
       <FocusMode />
+      <LegacyImportPrompt />
     </MainLayout>
   );
 }
-
-

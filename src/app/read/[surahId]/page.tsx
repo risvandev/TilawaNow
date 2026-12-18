@@ -9,7 +9,6 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from "react"
 import { useParams, useRouter, usePathname, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useAudioPlayer } from "@/contexts/AudioPlayerContext";
-import { useAuth } from "@/contexts/AuthContext";
 import { ScrollButtons } from "@/components/ScrollButtons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -47,7 +46,7 @@ import {
   useVerses,
   useVerseAudios,
   usePriorityAudios,
-  useUserReadingProfile 
+  useLastRead
 } from "@/hooks/use-quran-queries";
 import {
   Tooltip,
@@ -70,7 +69,6 @@ import { useKhatmah } from "@/contexts/KhatmahContext";
 import { useBookmarks } from "@/contexts/BookmarksContext";
 import { useReadingTracker } from "@/contexts/ReadingTrackerContext";
 import { useAICompanion } from "@/contexts/AICompanionContext";
-import { supabase } from "@/lib/supabase";
 import { ReadingIndicator } from "@/components/ReadingIndicator";
 import { VerseTafsirModal } from "@/components/VerseTafsirModal";
 import Fuse from "fuse.js";
@@ -812,11 +810,10 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
     return typeof window !== 'undefined' ? localStorage.getItem("quranScript") || "text_uthmani" : "text_uthmani";
   });
 
-  const { user } = useAuth();
   const { isOnline } = useDownloads();
   const chapters = useSurahs();
   const surah = chapters.data?.find((chapter) => chapter.id === surahId);
-  const { data: userReadingProfile } = useUserReadingProfile(user?.id);
+  const userReadingProfile = useLastRead();
   const { data: priorityAudios } = usePriorityAudios(surahId);
   const { data: versesData, isLoading: isVersesLoading, refetch: refetchVerses } = useVerses(surahId, parseInt(translationId), quranScript, wbwLanguage);
   const verses = versesData?.verses || [];

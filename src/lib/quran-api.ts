@@ -1,5 +1,4 @@
 // Quran.com API Types and Utilities
-import { supabase } from "./supabase";
 
 export interface Surah {
   id: number;
@@ -270,24 +269,6 @@ export const fetchChapterVerseAudios = async (
     console.error("Error fetching chapter verse audios:", error);
   }
   return audioMap;
-};
-
-// Fetch user's reading profile (last surah/ayah) from profiles table
-export const fetchUserReadingProfile = async (userId: string) => {
-  const { data } = await supabase
-    .from('profiles')
-    .select('last_read_ayah')
-    .eq('id', userId)
-    .single();
-
-  if (data && data.last_read_ayah) {
-    const [surahStr, ayahStr] = data.last_read_ayah.split(':');
-    return {
-      last_read_surah: parseInt(surahStr),
-      last_read_ayah: parseInt(ayahStr)
-    };
-  }
-  return null;
 };
 
 // Fetch chapter audio (full surah)

@@ -30,10 +30,10 @@ const FundingPolicy = () => {
       content: (
         <div className="space-y-4">
           <p>
-            Currently, the project runs entirely on free-tier services (including Vercel and Supabase) and utilizes the Quran.com API as our primary data source, hosted on a subdomain. 
+            Currently, the project runs on free-tier hosting (Vercel), is served from a vercel.app subdomain, and uses the Quran.com API as its primary data source.
           </p>
           <p>
-            As our community and traffic grow, we must shift to paid, fast, and reliable resources. Your funding directly helps us purchase a dedicated domain name, upgrade our servers, and build complex features like personalized user dashboards.
+            As our community and traffic grow, we must shift to paid, fast, and reliable resources. Your funding directly helps us purchase a dedicated domain name, upgrade our hosting, and build new features such as offline listening, reciter channels and playlists.
           </p>
           <p>
             Since all received contributions are voluntary tips allocated directly to these hosting and development costs, all transactions are final and non-refundable.

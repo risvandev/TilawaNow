@@ -4,7 +4,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "next-themes";
 import { AudioPlayerProvider } from "@/contexts/AudioPlayerContext";
 import { KhatmahProvider } from "@/contexts/KhatmahContext";
-import { AuthProvider } from "@/contexts/AuthContext";
 import { BookmarksProvider } from "@/contexts/BookmarksContext";
 import { ReadingTrackerProvider } from "@/contexts/ReadingTrackerContext";
 import { SidebarProvider } from "@/components/layout/AppSidebar";
@@ -70,7 +69,6 @@ export function Providers({ children }: { children: React.ReactNode }) {
           <PWAProvider>
             <TooltipProvider>
               <DownloadsProvider>
-              <AuthProvider>
                 <BookmarksProvider>
                   <ReadingTrackerProvider>
                     <AICompanionProvider>
@@ -87,7 +85,6 @@ export function Providers({ children }: { children: React.ReactNode }) {
                     </AICompanionProvider>
                   </ReadingTrackerProvider>
                 </BookmarksProvider>
-              </AuthProvider>
               </DownloadsProvider>
               <Toaster />
               <Sonner />

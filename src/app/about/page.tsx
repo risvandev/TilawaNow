@@ -166,7 +166,7 @@ const About = () => {
       content: (
         <div className="space-y-4">
           <p>TilawaNow is built independently with a strong focus on craftsmanship, usability, and purpose.</p>
-          <p>Developed using modern technologies such as <b>React</b>, <b>Supabase</b>, and <b>AI systems (OpenRouter & Puter.js)</b> for assisted understanding.</p>
+          <p>Built with <b>Next.js</b> and <b>React</b>, powered by the <b>Quran.com API</b>, with <b>AI (Puter.js)</b> for assisted understanding. Your progress stays on your device. There are no accounts.</p>
           <p className="text-xs uppercase tracking-widest text-muted-foreground mt-4">Goal: Purpose over trend-following.</p>
         </div>
       )
