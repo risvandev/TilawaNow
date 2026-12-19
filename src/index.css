@@ -237,8 +237,19 @@
 
   /* While a dialog locks the body, ScrollLockSync locks <html> too. (An
      html:has() rule did this, but made every DOM change restyle the page.) */
+  /* Keep the scrollbar's space while a menu or dialog locks scrolling, so
+     the page doesn't jump sideways when it opens and closes. */
+  html {
+    scrollbar-gutter: stable;
+  }
   html[data-scroll-locked] {
     overflow: hidden !important;
+  }
+  /* The lock adds a margin to stand in for the scrollbar; the gutter
+     already does that. */
+  html body[data-scroll-locked] {
+    margin-right: 0 !important;
+    padding-right: 0 !important;
   }
 
   /* Arabic text styling */

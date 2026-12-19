@@ -270,8 +270,18 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
       if (behavior === "auto") setTimeout(() => jump("auto"), 350);
     } else {
       versesRef.current?.scrollToIndex({ index, align: "start", offset: STICKY_OFFSET, behavior });
+      // The list places the verse from heights it measured earlier, which go
+      // stale when the text size changes. Once the verse is drawn, line it up
+      // under the bar again; heights above it may still settle, so check twice.
+      const settle = (left: number) => {
+        const element = document.getElementById(`verse-${verseKey}`);
+        const off = element ? element.getBoundingClientRect().top + STICKY_OFFSET : 0;
+        if (element && Math.abs(off) > 4) window.scrollBy({ top: off, behavior: "auto" });
+        if (left > 0) setTimeout(() => settle(left - 1), 150);
+      };
+      setTimeout(() => settle(2), behavior === "smooth" ? 700 : 120);
     }
-    setTimeout(() => { programmaticScrollRef.current = false; }, 800);
+    setTimeout(() => { programmaticScrollRef.current = false; }, behavior === "smooth" ? 1300 : 800);
   }, [verses, isMushaf]);
 
   // Pause following the recitation while the reader scrolls by hand.
