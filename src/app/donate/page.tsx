@@ -1,16 +1,15 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { toast } from "sonner";
+import { ArrowLeft, Code2, Globe, Loader2, Server } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Heart, ChevronLeft, ChevronDown, Loader2, Coffee, Server, Sparkles } from "lucide-react";
-import { useToast } from "@/hooks/use-toast";
-import { Footer } from "@/components/layout/Footer";
 import { getUserData } from "@/lib/user-data/store";
-import { Logo } from "@/components/Logo";
 import { useSmartBack } from "@/hooks/use-smart-back";
+import { cn } from "@/lib/utils";
 
 const CURRENCY_CONFIG = {
   INR: {
@@ -43,27 +42,12 @@ type CurrencyCode = keyof typeof CURRENCY_CONFIG;
 export default function DonatePage() {
   const navigate = useRouter();
   const handleBack = useSmartBack("/");
-  const { toast } = useToast();
 
   const [currency, setCurrency] = useState<CurrencyCode>("INR");
   const [donationType, setDonationType] = useState<"monthly" | "one-time">("one-time");
   const [selectedTier, setSelectedTier] = useState<number | "custom">(100);
   const [customAmount, setCustomAmount] = useState<string>("");
   const [isProcessingDonation, setIsProcessingDonation] = useState(false);
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const mobileMenuRef = useRef<HTMLDivElement>(null);
-
-  // Close mobile menu when clicking outside
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (mobileMenuRef.current && !mobileMenuRef.current.contains(e.target as Node)) {
-        setIsMobileMenuOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
   useEffect(() => {
     try {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
@@ -140,11 +124,7 @@ export default function DonatePage() {
         if (data.payment_link) {
           window.location.href = data.payment_link;
         } else {
-          toast({ 
-            title: "Checkout Blocked", 
-            description: "Please disable your adblocker or privacy shields for this site.",
-            variant: "destructive" 
-          });
+          toast.error("The payment window was blocked. Turn off your ad blocker or privacy shield for this site, then try again.");
         }
         return;
       }
@@ -152,7 +132,7 @@ export default function DonatePage() {
       const options: any = {
         key: data.key_id,
         name: "TilawaNow",
-        description: donationType === "monthly" ? "Monthly Subscription Support" : "Support TilawaNow",
+        description: donationType === "monthly" ? "Monthly support for TilawaNow" : "Donation to TilawaNow",
         prefill: {
           name: getUserData().name || "",
         },
@@ -164,10 +144,7 @@ export default function DonatePage() {
       if (data.type === "subscription") {
         options.subscription_id = data.id;
         options.handler = function (response: any) {
-          toast({
-            title: "Subscription Successful",
-            description: "Jazakallah Khair for your monthly support! May Allah reward you.",
-          });
+          toast.success("Thank you. Your monthly support has started. Jazakallah khair.");
           navigate.push("/");
         };
       } else {
@@ -175,10 +152,7 @@ export default function DonatePage() {
         options.currency = data.currency;
         options.order_id = data.id;
         options.handler = function (response: any) {
-          toast({
-            title: "Donation Successful",
-            description: "Jazakallah Khair for your support! May Allah reward you.",
-          });
+          toast.success("Thank you for your donation. Jazakallah khair.");
           navigate.push("/");
         };
       }
@@ -186,290 +160,118 @@ export default function DonatePage() {
       const paymentObject = new (window as any).Razorpay(options);
       paymentObject.open();
     } catch (error: any) {
-      toast({
-        title: "Payment Failed",
-        description: error.message || "Something went wrong.",
-        variant: "destructive",
-      });
+      toast.error(error.message ? `Payment didn't go through: ${error.message}` : "Payment didn't go through. You haven't been charged; try again.");
     } finally {
       setIsProcessingDonation(false);
     }
   };
 
+  const formatted = currentAmount > 0 ? `${currentConfig.symbol}${currentAmount.toLocaleString()}` : "";
+
   return (
-    <div className="min-h-screen bg-background flex flex-col font-sans">
-      {/* Top Header, Nav & Widget Area */}
-      <div className="bg-secondary/10 border-b border-border/40 relative overflow-hidden">
+    <div className="mx-auto w-full max-w-5xl px-4 pb-32 pt-4 md:px-8 md:pb-20 md:pt-10">
+      <button type="button" onClick={handleBack} className="-ml-2 mb-6 inline-flex items-center gap-2 rounded-full px-2 py-1.5 text-sm text-muted-foreground hover:text-foreground md:hidden">
+        <ArrowLeft className="h-4 w-4" /> Back
+      </button>
 
-        {/* ── MOBILE NAV ─────────────────────────────────── */}
-        <div className="md:hidden w-full pt-5 px-4 pb-2">
-          <div className="flex items-center justify-between">
-            {/* Left: Back button icon + Logo */}
-            <div className="flex items-center gap-0.5">
-              <button
-                onClick={handleBack}
-                className="p-1 rounded-lg text-foreground hover:bg-secondary/40 transition-colors"
-                title="Return to App"
-              >
-                <ChevronLeft className="w-6 h-6" />
-              </button>
-              <Logo
-                showText={false}
-                iconClassName="w-6 h-6"
-              />
-            </div>
+      <div className="grid gap-10 lg:grid-cols-[1fr_400px] lg:gap-14">
+        <div className="min-w-0">
+          <h1 className="text-3xl font-bold tracking-tight text-foreground md:text-4xl">Support TilawaNow</h1>
+          <p className="mt-4 max-w-xl text-base leading-relaxed text-muted-foreground md:text-lg">
+            TilawaNow is free, with no ads, no accounts and nothing locked behind a payment. It keeps running because people who use it chip in.
+          </p>
 
-            {/* Dropdown trigger */}
-            <div className="relative" ref={mobileMenuRef}>
-              <button
-                onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-secondary/40 border border-border/40 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
-              >
-                Menu
-                <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${isMobileMenuOpen ? 'rotate-180' : ''}`} />
-              </button>
+          <h2 className="mt-10 text-lg font-semibold text-foreground">What your donation pays for</h2>
+          <ul className="mt-4 space-y-4">
+            {[
+              { icon: Server, title: "Fast, reliable hosting", body: "The app runs on free hosting today. As more people listen, it needs paid servers to stay quick everywhere." },
+              { icon: Globe, title: "A permanent home", body: "A dedicated domain, so links you share keep working." },
+              { icon: Code2, title: "New features", body: "Time to keep building: more reciters, better offline listening, and tools for understanding." },
+            ].map(({ icon: Icon, title, body }) => (
+              <li key={title} className="flex gap-4">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-muted"><Icon className="h-5 w-5" /></span>
+                <span>
+                  <span className="block font-medium text-foreground">{title}</span>
+                  <span className="mt-0.5 block text-sm leading-relaxed text-muted-foreground">{body}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
 
-              {/* Dropdown panel — right-aligned */}
-              {isMobileMenuOpen && (
-                <div className="absolute right-0 top-full mt-2 w-44 bg-card border border-border/50 rounded-xl shadow-2xl z-50 overflow-hidden">
-                  <Link
-                    href="/funding-policy"
-                    onClick={() => setIsMobileMenuOpen(false)}
-                    className="flex items-center w-full px-4 py-3 text-sm text-muted-foreground hover:text-foreground hover:bg-secondary/40 transition-colors border-b border-border/30"
-                  >
-                    Funding Policy
-                  </Link>
-                  <Link
-                    href="/about"
-                    onClick={() => setIsMobileMenuOpen(false)}
-                    className="flex items-center w-full px-4 py-3 text-sm text-muted-foreground hover:text-foreground hover:bg-secondary/40 transition-colors border-b border-border/30"
-                  >
-                    About
-                  </Link>
-                  <Link
-                    href="/contact"
-                    onClick={() => setIsMobileMenuOpen(false)}
-                    className="flex items-center w-full px-4 py-3 text-sm text-muted-foreground hover:text-foreground hover:bg-secondary/40 transition-colors"
-                  >
-                    Contact
-                  </Link>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* ── DESKTOP NAV (unchanged) ─────────────────────── */}
-        <div className="hidden md:block w-full pt-6 px-4 md:px-8">
-          <div className="container mx-auto max-w-7xl flex items-center justify-between relative z-20">
-            {/* Left: Return */}
-            <div className="flex-1">
-              <button
-                onClick={handleBack}
-                className="inline-flex items-center gap-2 text-muted-foreground hover:text-foreground font-medium"
-              >
-                <ChevronLeft className="w-4 h-4" />
-                Return to App
-              </button>
-            </div>
-
-            {/* Center: Nav Links */}
-            <nav className="flex-1 flex items-center justify-center gap-4 md:gap-8 text-sm font-medium text-muted-foreground">
-              <Link href="/funding-policy" className="hover:text-foreground transition-colors">Funding Policy</Link>
-              <Link href="/about" className="hover:text-foreground transition-colors hidden sm:block">About</Link>
-              <Link href="/contact" className="hover:text-foreground transition-colors">Contact</Link>
-            </nav>
-
-            <div className="flex-1 flex justify-end">
-              <Button
-                onClick={() => navigate.push("/")}
-                variant="outline"
-                size="sm"
-                className="rounded-full border-border/40 bg-background/50 hover:bg-background"
-              >
-                Open app
-              </Button>
-            </div>
-          </div>
-        </div>
-
-        <div className="container mx-auto px-4 md:px-8 pb-12 pt-8 md:pb-24 md:pt-16 max-w-7xl relative z-10">
-          <div className="flex flex-col lg:flex-row gap-12 lg:gap-16 items-center lg:items-start justify-between">
-
-            {/* Left Header Text */}
-            <div className="w-full lg:w-1/2 pt-4 lg:pt-12 text-left md:text-center lg:text-left">
-              <h1 className="text-4xl md:text-6xl font-extrabold text-foreground tracking-tight mb-6">
-                Support Core Development
-              </h1>
-              <div className="text-xl md:text-2xl text-muted-foreground leading-relaxed max-w-xl mx-0 md:mx-auto lg:mx-0">
-                <p className="mb-4">If every active user contributed {currentConfig.symbol}100 this month, TilawaNow would be funded for the entire year.</p>
-                <p>Every donation counts. Thank you!</p>
+          <h2 className="mt-12 text-lg font-semibold text-foreground">Questions</h2>
+          <dl className="mt-4 divide-y divide-border rounded-2xl border border-border bg-card">
+            {[
+              { q: "How can I pay?", a: "Through Razorpay, with UPI, net banking or a debit or credit card, including international cards." },
+              { q: "Do I get anything extra?", a: "No. Everything in TilawaNow is free for everyone and always will be. Your support keeps it that way." },
+              { q: "Can I stop a monthly donation?", a: "Yes, at any time. Contact us and we'll cancel it." },
+              { q: "Can I get a refund or a tax receipt?", a: "Donations are voluntary and final, and they aren't tax-deductible (there is no 80G certificate)." },
+            ].map(({ q, a }) => (
+              <div key={q} className="px-5 py-4">
+                <dt className="text-sm font-medium text-foreground">{q}</dt>
+                <dd className="mt-1 text-sm leading-relaxed text-muted-foreground">{a}</dd>
               </div>
+            ))}
+          </dl>
+          <p className="mt-4 text-sm text-muted-foreground">
+            Read how donations are used in the <Link href="/funding-policy" className="text-foreground underline underline-offset-4">funding policy</Link>, or{" "}
+            <Link href="/contact" className="text-foreground underline underline-offset-4">contact us</Link>.
+          </p>
+
+          <p className="mt-10 text-foreground">Jazakallah khair,</p>
+          <p className="text-sm text-muted-foreground">Muhammed Risvan</p>
+        </div>
+
+        <aside aria-labelledby="donate-title" className="lg:sticky lg:top-20 lg:self-start">
+          <div className="rounded-2xl border border-border bg-card p-5 md:p-6">
+            <div className="flex items-center justify-between gap-3">
+              <h2 id="donate-title" className="font-semibold text-foreground">Donate</h2>
+              <label className="sr-only" htmlFor="currency">Currency</label>
+              <select id="currency" value={currency} onChange={(e) => handleCurrencyChange(e.target.value as CurrencyCode)}
+                className="h-9 rounded-full border border-border bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                {Object.keys(CURRENCY_CONFIG).map((code) => <option key={code} value={code}>{code}</option>)}
+              </select>
             </div>
 
-            {/* Right Widget */}
-            <div className="w-full lg:w-1/2 flex justify-center lg:justify-end">
-              <div className="w-full max-w-lg bg-card rounded-2xl p-6 md:p-8 shadow-sm border border-border/40">
-                {/* Type Toggle */}
-                <div className="flex bg-secondary/30 p-1 rounded-xl mb-6">
-                  <button
-                    onClick={() => handleDonationTypeChange("monthly")}
-                    className={`flex-1 py-3 text-sm font-bold rounded-lg transition-all ${donationType === "monthly"
-                      ? "bg-premium-accent text-white shadow-md"
-                      : "text-premium-accent hover:bg-secondary/50"
-                      }`}
-                  >
-                    Monthly
-                  </button>
-                  <button
-                    onClick={() => handleDonationTypeChange("one-time")}
-                    className={`flex-1 py-3 text-sm font-bold rounded-lg transition-all ${donationType === "one-time"
-                      ? "bg-premium-accent text-white shadow-md"
-                      : "text-premium-accent hover:bg-secondary/50"
-                      }`}
-                  >
-                    One-time
-                  </button>
-                </div>
+            <div role="radiogroup" aria-label="How often" className="mt-4 grid grid-cols-2 rounded-full bg-muted p-1">
+              {(["one-time", "monthly"] as const).map((type) => (
+                <button key={type} type="button" role="radio" aria-checked={donationType === type} onClick={() => handleDonationTypeChange(type)}
+                  className={cn("rounded-full py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    donationType === type ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+                  {type === "one-time" ? "Once" : "Monthly"}
+                </button>
+              ))}
+            </div>
 
-                {/* Amounts Grid */}
-                <div className="grid grid-cols-3 gap-2 sm:gap-3 mb-8">
-                  {amounts.map((amt) => (
-                    <button
-                      key={amt}
-                      onClick={() => {
-                        setSelectedTier(amt);
-                        setCustomAmount("");
-                      }}
-                      className={`py-3 px-1 rounded-lg font-bold text-sm sm:text-lg border-2 transition-all ${selectedTier === amt
-                        ? "border-premium-accent bg-premium-accent text-white"
-                        : "border-border/40 text-foreground hover:border-premium-accent/40 hover:bg-secondary/20"
-                        }`}
-                    >
-                      {currentConfig.symbol} {amt}
-                    </button>
-                  ))}
-                </div>
+            <div role="radiogroup" aria-label="Amount" className="mt-4 grid grid-cols-3 gap-2">
+              {amounts.map((amt) => (
+                <button key={amt} type="button" role="radio" aria-checked={selectedTier === amt}
+                  onClick={() => { setSelectedTier(amt); setCustomAmount(""); }}
+                  className={cn("h-11 rounded-full border text-sm font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    selectedTier === amt ? "border-foreground bg-foreground text-background" : "border-border text-foreground hover:bg-muted")}>
+                  {currentConfig.symbol}{amt.toLocaleString()}
+                </button>
+              ))}
+            </div>
 
-                <h3 className="text-xl font-medium text-foreground mb-4">
-                  {donationType === "one-time" ? (
-                    <>Donate, just <span className="font-bold">once</span></>
-                  ) : (
-                    <>Donate <span className="font-bold">monthly</span></>
-                  )}
-                </h3>
-
-                {/* Action Row */}
-                <div className="flex flex-row gap-2 sm:gap-4 mb-6">
-                  {donationType === "one-time" && (
-                    <div className="relative w-5/12 sm:w-1/3 shrink-0">
-                      <span className="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 text-muted-foreground font-medium text-base sm:text-lg">{currentConfig.symbol}</span>
-                      <Input
-                        type="number"
-                        value={customAmount}
-                        onChange={(e) => {
-                          setSelectedTier("custom");
-                          setCustomAmount(e.target.value);
-                        }}
-                        onFocus={() => setSelectedTier("custom")}
-                        className={`pl-7 sm:pl-10 h-12 text-base sm:text-lg font-medium border-2 rounded-lg ${selectedTier === "custom" ? "border-premium-accent" : "border-border/40"
-                          }`}
-                        placeholder="Other"
-                      />
-                    </div>
-                  )}
-
-                  <Button
-                    className={`flex-1 ${donationType === "one-time" ? "w-7/12 sm:w-2/3" : "w-full"} h-12 rounded-lg text-base sm:text-lg font-bold bg-[#EF4444] hover:bg-[#DC2626] text-white relative overflow-hidden transition-all shadow-md`}
-                    onClick={handleRazorpayDonate}
-                    disabled={isProcessingDonation || !currentAmount || currentAmount < 1}
-                  >
-                    {isProcessingDonation ? (
-                      <Loader2 className="w-6 h-6 animate-spin" />
-                    ) : (
-                      <>
-                        <Heart className="absolute w-3 h-3 text-white/30 bottom-2 left-6 rotate-[-12deg]" fill="currentColor" />
-                        <Heart className="absolute w-4 h-4 text-white/20 top-2 right-12 rotate-[15deg]" fill="currentColor" />
-                        <Heart className="absolute w-5 h-5 text-white/20 bottom-3 right-8 rotate-[-5deg]" fill="currentColor" />
-                        <span>Donate</span>
-                      </>
-                    )}
-                  </Button>
-                </div>
-
-                {/* Footer Row */}
-                <div className="flex items-center justify-between pt-4 border-t border-border/40">
-                  <Link href="/funding-policy" className="text-sm text-muted-foreground hover:text-foreground underline underline-offset-4 decoration-border">
-                    Funding Policy
-                  </Link>
-                  <div className="relative">
-                    <select
-                      value={currency}
-                      onChange={(e) => handleCurrencyChange(e.target.value as CurrencyCode)}
-                      className="appearance-none cursor-pointer pl-3 pr-8 py-1.5 bg-secondary/20 rounded-md border border-border/40 text-xs font-bold text-foreground hover:bg-secondary/40 transition-colors outline-none focus:ring-1 focus:ring-premium-accent"
-                    >
-                      {Object.keys(CURRENCY_CONFIG).map((code) => (
-                        <option key={code} value={code} className="bg-background text-foreground">{code}</option>
-                      ))}
-                    </select>
-                    <div className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-[10px]">
-                      ▼
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-4 text-center">
-                  <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-medium opacity-50 flex items-center justify-center gap-1.5">
-                    <span className="w-1 h-1 rounded-full bg-green-500 animate-pulse" />
-                    Secured by Razorpay
-                  </p>
-                </div>
+            {donationType === "one-time" && (
+              <div className="relative mt-2">
+                <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">{currentConfig.symbol}</span>
+                <label htmlFor="custom-amount" className="sr-only">Another amount</label>
+                <Input id="custom-amount" type="number" inputMode="decimal" min={1} value={customAmount} placeholder="Another amount"
+                  onChange={(e) => { setSelectedTier("custom"); setCustomAmount(e.target.value); }}
+                  onFocus={() => setSelectedTier("custom")}
+                  className={cn("h-11 rounded-full pl-8", selectedTier === "custom" && "border-foreground")} />
               </div>
-            </div>
-          </div>
-        </div>
-      </div>
+            )}
 
-      {/* Bottom Content Area: Why Donate? */}
-      <div className="flex-1 container mx-auto px-4 md:px-8 py-10 md:py-24 max-w-7xl">
-        <div className="max-w-4xl mx-auto lg:mx-0">
-          <h2 className="text-2xl md:text-3xl font-bold text-foreground mb-6 md:mb-8 pb-3 md:pb-4 border-b border-border/40">Why Donate?</h2>
-
-          <div className="space-y-4 md:space-y-6 text-muted-foreground text-sm md:text-lg leading-relaxed">
-            <p>
-              TilawaNow is built with a simple vision: to create the most beautiful, distraction-free environment for reading and reflecting on the Qur'an.
-            </p>
-            <p>
-              Unlike many platforms, TilawaNow is completely free of ads, tracking, and paywalls. The project was built by Muhammed Risvan over months of dedicated development and is purely community-owned and open-source.
-            </p>
-            <p>
-              Currently, we run on free-tier hosting (Vercel) and use the Quran.com API as our primary data source. As our community and traffic grow, we need to move to paid, fast and reliable infrastructure, purchase a dedicated domain, and keep building features like offline listening, reciter channels and playlists.
-            </p>
-            <p>
-              Your contribution, no matter the size, directly funds this transition and ensures this resource remains fast and accessible to the Ummah worldwide.
-            </p>
+            <Button className="mt-5 h-12 w-full rounded-full text-base" onClick={handleRazorpayDonate}
+              disabled={isProcessingDonation || !currentAmount || currentAmount < 1}>
+              {isProcessingDonation ? <><Loader2 className="h-5 w-5 animate-spin" /> Opening payment</>
+                : formatted ? (donationType === "monthly" ? `Donate ${formatted} a month` : `Donate ${formatted}`) : "Choose an amount"}
+            </Button>
+            <p className="mt-3 text-center text-xs text-muted-foreground">Payments are handled by Razorpay. We never see your card details.</p>
           </div>
-
-          <div className="mt-8 md:mt-12 pt-6 md:pt-8 border-t border-border/40 grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
-            <div className="space-y-1.5 md:space-y-2">
-              <h4 className="font-bold text-foreground text-base md:text-lg">How do payments work, and are there refunds or tax benefits?</h4>
-              <p className="text-muted-foreground text-xs md:text-base leading-relaxed">
-                Payments are processed securely via Razorpay (UPI, Netbanking, and standard/international cards). Because these are voluntary tips for infrastructure costs, all contributions are final, non-refundable, and not tax-deductible (no 80G certificate).
-              </p>
-            </div>
-            <div className="space-y-1.5 md:space-y-2">
-              <h4 className="font-bold text-foreground text-base md:text-lg">Do I get premium features, and can I cancel my monthly support?</h4>
-              <p className="text-muted-foreground text-xs md:text-base leading-relaxed">
-                TilawaNow will always be completely free and open-source, so there are no premium features to unlock—your support just keeps the platform ad-free and fast. If you choose a monthly plan, you can cancel it at any time.
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-8 md:mt-12 pt-6 md:pt-8 border-t border-border/40">
-            <p className="font-bold text-foreground text-lg md:text-xl">Jazakallah Khair,</p>
-            <p className="text-muted-foreground text-xs md:text-sm mt-1">Muhammed Risvan</p>
-          </div>
-        </div>
+        </aside>
       </div>
     </div>
   );

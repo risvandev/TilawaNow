@@ -82,6 +82,7 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
   const [textSize, setTextSize] = useState(() => Math.min(TEXT_SIZES.length - 1, Math.max(0, Number(readPref("readerTextSize", "1")) || 0)));
   const [showTranslation, setShowTranslation] = useState(() => readPref("readerShowTranslation", "true") !== "false");
   const [showMeaning, setShowMeaning] = useState(() => readPref("readerWordMeanings", "true") !== "false");
+  const [spread, setSpread] = useState(() => readPref("readerSpread", "true") !== "false");
   const savePref = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* storage full or blocked */ } };
 
   const modeParam = searchParams.get("mode");
@@ -483,6 +484,15 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
                   <DropdownMenuSeparator />
                 </>
               )}
+              {isMushaf && (
+                <>
+                  <DropdownMenuCheckboxItem checked={spread} onCheckedChange={(on) => { setSpread(on); savePref("readerSpread", String(on)); }} onSelect={(e) => e.preventDefault()}>
+                    Two pages side by side
+                  </DropdownMenuCheckboxItem>
+                  <p className="px-2 pb-1.5 text-xs text-muted-foreground">On wide screens, like an open book.</p>
+                  <DropdownMenuSeparator />
+                </>
+              )}
               <DropdownMenuLabel className="font-normal text-muted-foreground">Translation: {translationName}</DropdownMenuLabel>
               <DropdownMenuItem asChild className="gap-3"><Link href="/settings"><Languages className="h-4 w-4" />Change translation or script</Link></DropdownMenuItem>
               <DropdownMenuSeparator />
@@ -499,7 +509,7 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
         </div>
       </div>
 
-      <div className={cn("mx-auto", isMushaf ? "max-w-2xl" : "max-w-3xl")}>
+      <div className={cn("mx-auto", isMushaf ? "max-w-[1240px]" : "max-w-3xl")}>
         {/* Surah heading */}
         <header className="pb-4 pt-8 text-center md:pt-12">
           <p dir="rtl" lang="ar" aria-hidden className="font-calligraphy text-6xl leading-[1.6] text-foreground md:text-7xl">{surah.name_arabic}</p>
@@ -531,15 +541,17 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
           </div>
         </header>
 
-        {showBismillah && (
+        {showBismillah && !isMushaf && (
           <p dir="rtl" lang="ar" className="py-6 text-center font-arabic text-3xl text-foreground/90 md:text-4xl">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</p>
         )}
 
         {isMushaf ? (
-          <div key="mushaf">
+          <div key="mushaf" className="mushaf-book pb-2 pt-4" data-spread={spread && pages.length > 1}>
+            <div className="mushaf-pages" dir="rtl">
             {pages.map((page) => (
               <MushafPage
                 key={page.page}
+                surah={surah}
                 data={page}
                 script={quranScript}
                 currentVerseKey={currentVerseKey}
@@ -548,6 +560,7 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
                 onVerse={actions.onPlayKey}
               />
             ))}
+            </div>
           </div>
         ) : (
           <Virtuoso

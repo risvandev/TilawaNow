@@ -20,7 +20,7 @@ import {
 import { emptyUserData, mergeUserData, parseUserData } from "@/lib/user-data/model";
 import { exportUserData, getUserData, replaceUserData, updateUserData, useUserData } from "@/lib/user-data/store";
 
-const panelClass = "bg-white/[0.02] border border-white/5 rounded-2xl p-6 shadow-sm space-y-4";
+const panelClass = "space-y-4 rounded-2xl border border-border bg-card p-5";
 const MAX_BACKUP_BYTES = 5 * 1024 * 1024;
 
 /** Settings → Your data: name, backups, old-account import and clearing data. */
@@ -71,9 +71,9 @@ export function YourDataPanel() {
   return (
     <div className="space-y-6">
       <section className={panelClass}>
-        <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
-          <User className="w-5 h-5" /> Your name
-        </h2>
+        <h3 className="flex items-center gap-2 text-sm font-medium text-foreground">
+          <User className="h-4 w-4 text-muted-foreground" /> Your name
+        </h3>
         <p className="text-sm text-muted-foreground">Used to greet you. It stays on this device.</p>
         <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); saveName(); }}>
           <Input
@@ -83,33 +83,33 @@ export function YourDataPanel() {
             placeholder="Your name"
             aria-label="Your name"
             maxLength={80}
-            className="bg-black/20 border-white/10"
+            className="rounded-xl"
           />
           <Button type="submit" variant="outline">Save</Button>
         </form>
       </section>
 
       <section className={panelClass}>
-        <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
-          <HardDrive className="w-5 h-5" /> Saved on this device
-        </h2>
+        <h3 className="flex items-center gap-2 text-sm font-medium text-foreground">
+          <HardDrive className="h-4 w-4 text-muted-foreground" /> Saved on this device
+        </h3>
         <p className="text-sm text-muted-foreground">
           There are no accounts. Your progress, marks and Khatmah are saved in this browser only.
           Clearing your browser data removes them, so download a backup now and then.
         </p>
         <ul className="grid grid-cols-3 gap-3 text-sm">
           {stats.map(([value, label]) => (
-            <li key={label} className="rounded-xl bg-black/20 px-3 py-2">
+            <li key={label} className="rounded-xl bg-muted px-3 py-2">
               <p className="font-semibold tabular-nums">{value}</p>
               <p className="text-xs text-muted-foreground">{label}</p>
             </li>
           ))}
         </ul>
         <div className="flex flex-col sm:flex-row gap-2">
-          <Button variant="outline" className="flex-1 gap-2" onClick={downloadBackup}>
+          <Button variant="secondary" className="flex-1 gap-2 rounded-full" onClick={downloadBackup}>
             <Download className="w-4 h-4" /> Download backup
           </Button>
-          <Button variant="outline" className="flex-1 gap-2" onClick={() => fileInput.current?.click()}>
+          <Button variant="secondary" className="flex-1 gap-2 rounded-full" onClick={() => fileInput.current?.click()}>
             <Upload className="w-4 h-4" /> Restore from backup
           </Button>
           <input
@@ -130,11 +130,11 @@ export function YourDataPanel() {
       </section>
 
       <section className={panelClass}>
-        <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
-          <UserRoundCheck className="w-5 h-5" /> Had an account before?
-        </h2>
+        <h3 className="flex items-center gap-2 text-sm font-medium text-foreground">
+          <UserRoundCheck className="h-4 w-4 text-muted-foreground" /> Had an account before?
+        </h3>
         <p className="text-sm text-muted-foreground">Copy what your old TilawaNow account saved to this device.</p>
-        <Button asChild variant="outline" className="w-full">
+        <Button asChild variant="secondary" className="w-full rounded-full sm:w-auto">
           <Link href="/import">Bring my data to this device</Link>
         </Button>
       </section>
@@ -142,7 +142,7 @@ export function YourDataPanel() {
       <section className={panelClass}>
         <AlertDialog>
           <AlertDialogTrigger asChild>
-            <Button variant="outline" className="w-full gap-2 text-destructive hover:text-destructive">
+            <Button variant="outline" className="w-full gap-2 rounded-full text-destructive hover:text-destructive sm:w-auto">
               <Trash2 className="w-4 h-4" /> Clear all my data
             </Button>
           </AlertDialogTrigger>

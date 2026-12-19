@@ -113,9 +113,36 @@ interface Props {
   currentWordPosition: number | null;
   onWord: (url: string | null) => void;
   onVerse: (key: string) => void;
+  /** The surah being read, for the running head and its opening banner. */
+  surah: { id: number; name_arabic: string };
 }
 
-function MushafPageInner({ data: { page, lines }, script, currentVerseKey, currentWordPosition, onWord, onVerse }: Props) {
+const arabicDigits = (n: number) => String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)]);
+
+type Row =
+  | { kind: "text"; line: number; tokens: MushafPageData["lines"][number][1]; last: boolean }
+  | { kind: "banner"; line: number }
+  | { kind: "bismillah"; line: number };
+
+/**
+ * The page's lines in order. Where the surah begins, the lines before its
+ * first verse hold its title banner and the Bismillah, as in print.
+ */
+function pageRows(data: MushafPageData, surahId: number): Row[] {
+  const rows: Row[] = data.lines.map(([line, tokens], index) => ({ kind: "text", line, tokens, last: index === data.lines.length - 1 }));
+  const opening = data.lines.find(([, tokens]) => tokens[0]?.verse.verse_number === 1 && tokens[0]?.word.position === 1);
+  if (opening) {
+    const start = opening[0];
+    const before: Row[] = surahId === 1 || surahId === 9
+      ? [{ kind: "banner", line: start - 1 }]
+      : [{ kind: "banner", line: start - 2 }, { kind: "bismillah", line: start - 1 }];
+    rows.unshift(...before.filter((row) => row.line >= 1 || row.kind === "bismillah"));
+  }
+  return rows;
+}
+
+function MushafPageInner({ data, script, currentVerseKey, currentWordPosition, onWord, onVerse, surah }: Props) {
+  const { page, lines } = data;
   const sheet = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const wantsGlyphs = script === "text_uthmani" && typeof FontFace !== "undefined";
@@ -173,41 +200,64 @@ function MushafPageInner({ data: { page, lines }, script, currentVerseKey, curre
 
   const size = fittedSizes.get(key) ?? (glyphs || (wantsGlyphs && font === "loading") ? GLYPH_SIZE : TEXT_SIZE);
 
+  const rows = pageRows(data, surah.id);
+  const juz = lines[0]?.[1][0]?.verse.juz_number;
+  const centered = (row: Extract<Row, { kind: "text" }>) => page <= 2 || (row.last && row.line < 15);
+
   return (
-    <section ref={sheet} id={`mushaf-page-${page}`} dir="rtl" aria-label={`Mushaf page ${page}`} aria-busy={!showText || undefined} className="mushaf-sheet mx-auto max-w-2xl py-6 text-foreground md:py-8">
-      <div ref={body} lang="ar" className="mushaf-text" style={{ fontSize: `${size}cqi`, fontFamily: glyphs ? `Mushaf${page}` : "var(--font-quran)" }}>
-        {showText ? lines.map(([line, tokens], index) => (
-          <div key={line} data-line={line} className="mushaf-line" data-centered={page <= 2 || (index === lines.length - 1 && line < 15)}>
-            {tokens.map(({ word, verse }) => {
-              const end = word.char_type_name === "end";
-              const arabic = word.text_uthmani || (end ? verse.verse_number.toLocaleString("ar-EG") : "");
-              const selected = word[script as keyof typeof word];
-              const fallback = typeof selected === "string" && selected ? selected : arabic;
+    <section ref={sheet} id={`mushaf-page-${page}`} data-odd={page % 2 === 1} dir="rtl" aria-label={`Page ${page}`} aria-busy={!showText || undefined} className="mushaf-sheet mx-auto w-full max-w-2xl">
+      <div className="mushaf-frame">
+        <div className="mushaf-measure">
+          <div className="mushaf-head" aria-hidden>
+            <span>سورة {surah.name_arabic}</span>
+            {juz ? <span>الجزء {arabicDigits(juz)}</span> : null}
+          </div>
+          <div ref={body} lang="ar" className="mushaf-text" style={{ fontSize: `${size}cqi`, fontFamily: glyphs ? `Mushaf${page}` : "var(--font-quran)" }}>
+            {rows.map((row) => {
+              if (row.kind === "banner") {
+                return (
+                  <div key={`b${row.line}`} className="surah-banner" role="heading" aria-level={2}>
+                    <i aria-hidden style={{ right: "8%" }} /><span>سورة {surah.name_arabic}</span><i aria-hidden style={{ left: "8%" }} />
+                  </div>
+                );
+              }
+              if (row.kind === "bismillah") {
+                return <div key={`s${row.line}`} className="bismillah-line"><span>بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</span></div>;
+              }
+              if (!showText) {
+                return (
+                  <div key={row.line} className="mushaf-line" aria-hidden>
+                    <span className={`my-[.6em] h-[.75em] rounded-full bg-current opacity-[.08] ${centered(row) ? "mx-auto w-1/2" : "w-full"}`} />
+                  </div>
+                );
+              }
               return (
-                <button key={word.id} type="button" id={word.position === 1 ? `verse-${verse.verse_key}` : undefined}
-                  className={currentVerseKey === verse.verse_key && currentWordPosition === word.position ? "word-highlight" : undefined}
-                  aria-label={end ? `Play from verse ${verse.verse_key}` : arabic}
-                  onClick={() => end ? onVerse(verse.verse_key) : onWord(word.audio_url)}>
-                  {glyphs && word.code_v2 ? (
-                    <span aria-hidden="true" data-glyph={word.code_v2} />
-                  ) : script === "text_uthmani_tajweed" ? (
-                    <span dangerouslySetInnerHTML={{ __html: sanitizeTajweedMarkup(fallback) }} />
-                  ) : <span>{fallback}</span>}
-                </button>
+                <div key={row.line} data-line={row.line} className="mushaf-line" data-centered={centered(row)}>
+                  {row.tokens.map(({ word, verse }) => {
+                    const end = word.char_type_name === "end";
+                    const arabic = word.text_uthmani || (end ? verse.verse_number.toLocaleString("ar-EG") : "");
+                    const selected = word[script as keyof typeof word];
+                    const fallback = typeof selected === "string" && selected ? selected : arabic;
+                    return (
+                      <button key={word.id} type="button" id={word.position === 1 ? `verse-${verse.verse_key}` : undefined}
+                        className={currentVerseKey === verse.verse_key && currentWordPosition === word.position ? "word-highlight" : undefined}
+                        aria-label={end ? `Play from verse ${verse.verse_key}` : arabic}
+                        onClick={() => end ? onVerse(verse.verse_key) : onWord(word.audio_url)}>
+                        {glyphs && word.code_v2 ? (
+                          <span aria-hidden="true" data-glyph={word.code_v2} />
+                        ) : script === "text_uthmani_tajweed" ? (
+                          <span dangerouslySetInnerHTML={{ __html: sanitizeTajweedMarkup(fallback) }} />
+                        ) : <span>{fallback}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
               );
             })}
           </div>
-        )) : lines.map(([line], index) => (
-          <div key={line} className="mushaf-line" aria-hidden>
-            <span className={`my-[.6em] h-[.75em] rounded-full bg-muted/50 ${index === lines.length - 1 && line < 15 ? "mx-auto w-1/2" : "w-full"}`} />
-          </div>
-        ))}
+          <div className="mushaf-foot"><span aria-label={`Page ${page}`}>{arabicDigits(page)}</span></div>
+        </div>
       </div>
-      <footer dir="ltr" className="mt-5 flex items-center gap-3 text-sm tabular-nums text-muted-foreground">
-        <span className="h-px flex-1 bg-border" aria-hidden />
-        Page {page}
-        <span className="h-px flex-1 bg-border" aria-hidden />
-      </footer>
     </section>
   );
 }
@@ -224,7 +274,7 @@ function versesOn(data: MushafPageData) {
 
 /** A page re-renders only when the recited word is, or was, on it. */
 export const MushafPage = memo(MushafPageInner, (a, b) => {
-  if (a.data !== b.data || a.script !== b.script || a.onWord !== b.onWord || a.onVerse !== b.onVerse) return false;
+  if (a.data !== b.data || a.script !== b.script || a.onWord !== b.onWord || a.onVerse !== b.onVerse || a.surah !== b.surah) return false;
   const keys = versesOn(b.data);
   const involved = (a.currentVerseKey && keys.has(a.currentVerseKey)) || (b.currentVerseKey && keys.has(b.currentVerseKey));
   return !involved || (a.currentVerseKey === b.currentVerseKey && a.currentWordPosition === b.currentWordPosition);
