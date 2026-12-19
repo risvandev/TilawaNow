@@ -224,8 +224,9 @@
     width: 100%;
   }
 
-  /* Force lock HTML when Radix UI locks the body */
-  html:has(body[data-scroll-locked]) {
+  /* While a dialog locks the body, ScrollLockSync locks <html> too. (An
+     html:has() rule did this, but made every DOM change restyle the page.) */
+  html[data-scroll-locked] {
     overflow: hidden !important;
   }
 
@@ -238,7 +239,9 @@
     -moz-osx-font-smoothing: grayscale;
   }
 
-  .mushaf-sheet { container-type: inline-size; }
+  .mushaf-sheet {
+    container-type: inline-size;
+  }
 
   .mushaf-text { font-size: 5cqi; }
 
@@ -453,17 +456,41 @@
   }
 
   /* Performance Optimizations */
-  .optimize-gpu {
-    transform: translateZ(0);
-    backface-visibility: hidden;
-    perspective: 1000px;
-    will-change: transform;
+
+
+  /* Reader text, scaled by the reader's text size setting. */
+  .reader-arabic { font-size: calc(1.75rem * var(--reader-scale, 1)); line-height: 2.25; word-spacing: .05em; }
+  .reader-translation { font-size: calc(1rem * var(--reader-scale, 1)); line-height: 1.7; }
+  @media (min-width: 768px) {
+    .reader-arabic { font-size: calc(2.25rem * var(--reader-scale, 1)); }
+    .reader-translation { font-size: calc(1.0625rem * var(--reader-scale, 1)); }
   }
 
-  .virtual-row {
-    content-visibility: auto;
-    contain-intrinsic-size: 1px 400px;
-    /* Estimated height for ayahs */
+  /* Reader: one word of a verse, its meaning on hover, and verse ends. */
+  .quran-word { cursor: pointer; border-radius: .375rem; transition: color .15s; }
+  .quran-word:hover { color: hsl(var(--cover-medinan-ink)); }
+  .quran-word[data-highlighted] { color: hsl(157 46% 62%); }
+  .word-tip {
+    position: fixed;
+    z-index: 60;
+    transform: translate(-50%, calc(-100% - 6px));
+    padding: .375rem .625rem;
+    border-radius: .5rem;
+    border: 1px solid hsl(var(--border));
+    background: hsl(var(--popover));
+    box-shadow: 0 8px 24px rgb(0 0 0 / .25);
+    font-family: Inter, system-ui, sans-serif;
+    line-height: 1.35;
+    text-align: center;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .verse-end {
+    display: inline-block;
+    margin-inline: .2em;
+    font-family: var(--font-amiri), serif;
+    color: hsl(var(--muted-foreground));
+    user-select: none;
   }
 
   .word-highlight {

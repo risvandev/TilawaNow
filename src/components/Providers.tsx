@@ -15,6 +15,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
+import { ScrollLockSync } from "@/components/ScrollLockSync";
 import { PWAProvider } from "@/contexts/PWAContext";
 import { DownloadsProvider } from "@/contexts/DownloadsContext";
 import { AICompanionProvider } from "@/contexts/AICompanionContext";
@@ -93,6 +94,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
               </DownloadsProvider>
               <Toaster />
               <Sonner />
+              <ScrollLockSync />
             </TooltipProvider>
           </PWAProvider>
         </ThemeProvider>
