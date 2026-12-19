@@ -4,10 +4,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
-import { ArrowLeft, Download, HandHeart, HelpCircle, Info, Instagram, Loader2, Mail, Minus, Play, Plus, Square } from "lucide-react";
+import { ArrowLeft, ChevronDown, Download, HandHeart, HelpCircle, Info, Instagram, Loader2, Mail, Minus, Play, Plus, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { YourDataPanel } from "@/components/settings/YourDataPanel";
 import { AVAILABLE_RECITERS, AVAILABLE_TRANSLATIONS, AVAILABLE_WBW_LANGUAGES, getPreferredReciterId, setPreferredReciterId } from "@/lib/quran-api";
 import { useSmartBack } from "@/hooks/use-smart-back";
@@ -99,7 +98,21 @@ function Segmented<T extends string>({ value, options, onChange, label }: { valu
   );
 }
 
-const selectClass = "w-full rounded-xl sm:w-64";
+/**
+ * A native select: it opens the system list in place, never locks or moves
+ * the page, and uses the phone's own picker on mobile.
+ */
+function NativeSelect({ id, value, onChange, children, className }: { id: string; value: string; onChange: (value: string) => void; children: ReactNode; className?: string }) {
+  return (
+    <div className={cn("relative w-full sm:w-64", className)}>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)}
+        className="h-10 w-full cursor-pointer appearance-none truncate rounded-xl border border-input bg-background pl-3 pr-9 text-sm text-foreground transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        {children}
+      </select>
+      <ChevronDown aria-hidden className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+    </div>
+  );
+}
 
 export default function SettingsPage() {
   const handleBack = useSmartBack("/");
@@ -207,10 +220,9 @@ export default function SettingsPage() {
                 </div>
               </Row>
               <Row title="Arabic script" htmlFor="script">
-                <Select value={script} onValueChange={setScript}>
-                  <SelectTrigger id="script" className={selectClass}><SelectValue /></SelectTrigger>
-                  <SelectContent>{SCRIPTS.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}</SelectContent>
-                </Select>
+                <NativeSelect id="script" value={script} onChange={setScript}>
+                  {SCRIPTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                </NativeSelect>
               </Row>
               <Row title="Two pages side by side" description="In Mushaf, on wide screens, like an open book." htmlFor="spread">
                 <Switch id="spread" checked={spread !== "false"} onCheckedChange={(on) => setSpread(String(on))} />
@@ -222,23 +234,18 @@ export default function SettingsPage() {
                 <Switch id="show-translation" checked={showTranslation !== "false"} onCheckedChange={(on) => setShowTranslation(String(on))} />
               </Row>
               <Row title="Translation" htmlFor="translation">
-                <Select value={translation} onValueChange={setTranslation}>
-                  <SelectTrigger id="translation" className={selectClass}><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {Object.entries(translationsByLanguage).map(([language, items]) => (
-                      <SelectGroup key={language}>
-                        <SelectLabel className="text-xs font-normal text-muted-foreground">{language}</SelectLabel>
-                        {items.map((t) => <SelectItem key={t.id} value={String(t.id)}>{t.name}</SelectItem>)}
-                      </SelectGroup>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <NativeSelect id="translation" value={translation} onChange={setTranslation}>
+                  {Object.entries(translationsByLanguage).map(([language, items]) => (
+                    <optgroup key={language} label={language}>
+                      {items.map((t) => <option key={t.id} value={String(t.id)}>{t.name}</option>)}
+                    </optgroup>
+                  ))}
+                </NativeSelect>
               </Row>
               <Row title="Tafsir" description="Opened from a verse's tafsir button." htmlFor="tafsir">
-                <Select value={tafsir} onValueChange={setTafsir}>
-                  <SelectTrigger id="tafsir" className={selectClass}><SelectValue /></SelectTrigger>
-                  <SelectContent>{TAFSIRS.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}</SelectContent>
-                </Select>
+                <NativeSelect id="tafsir" value={tafsir} onChange={setTafsir}>
+                  {TAFSIRS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                </NativeSelect>
               </Row>
             </Group>
 
@@ -247,10 +254,9 @@ export default function SettingsPage() {
                 <Switch id="word-meanings" checked={wordMeanings !== "false"} onCheckedChange={(on) => setWordMeanings(String(on))} />
               </Row>
               <Row title="Meanings in" htmlFor="wbw">
-                <Select value={wbwLanguage} onValueChange={setWbwLanguage}>
-                  <SelectTrigger id="wbw" className={selectClass}><SelectValue /></SelectTrigger>
-                  <SelectContent>{AVAILABLE_WBW_LANGUAGES.map((l) => <SelectItem key={l.code} value={l.code}>{l.name}</SelectItem>)}</SelectContent>
-                </Select>
+                <NativeSelect id="wbw" value={wbwLanguage} onChange={setWbwLanguage}>
+                  {AVAILABLE_WBW_LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
+                </NativeSelect>
               </Row>
               <Row title="Pronunciation" description="Show how each word sounds, with its meaning." htmlFor="transliteration">
                 <Switch id="transliteration" checked={transliteration !== "false"} onCheckedChange={(on) => setTransliteration(String(on))} />
@@ -344,10 +350,9 @@ function ReciterPicker({ value, onChange }: { value: number; onChange: (id: numb
 
   return (
     <div className="flex w-full gap-2 sm:w-auto">
-      <Select value={String(value)} onValueChange={(v) => onChange(Number(v))}>
-        <SelectTrigger id="reciter" className="w-full rounded-xl sm:w-64"><SelectValue /></SelectTrigger>
-        <SelectContent>{AVAILABLE_RECITERS.map((r) => <SelectItem key={r.id} value={String(r.id)}>{r.name.replace(" (Default)", "")}</SelectItem>)}</SelectContent>
-      </Select>
+      <NativeSelect id="reciter" value={String(value)} onChange={(v) => onChange(Number(v))} className="flex-1">
+        {AVAILABLE_RECITERS.map((r) => <option key={r.id} value={String(r.id)}>{r.name.replace(" (Default)", "")}</option>)}
+      </NativeSelect>
       <Button variant="secondary" size="icon" className="shrink-0 rounded-full" onClick={preview}
         aria-label={state === "idle" ? "Play a sample" : "Stop the sample"}>
         {state === "loading" ? <Loader2 className="h-4 w-4 animate-spin" /> : state === "playing" ? <Square className="h-3.5 w-3.5 fill-current" /> : <Play className="h-4 w-4" />}
