@@ -55,14 +55,12 @@ TilawaNow is built with a focus on scalability and maintainability:
 | **AI SDK** | Puter.js |
 | **Styling** | Tailwind CSS / shadcn/ui |
 | **Animations** | Lenis (Smooth Scroll) / Framer Motion |
-| **Email** | Nodemailer (SMTP) |
 
 ## ⚙️ Local Setup
 
 ### Prerequisites
 - Node.js 24.x
 - A Supabase project for sign-in and synced reading progress
-- Optional SMTP credentials for contact and invitations
 
 ### Installation
 
@@ -112,12 +110,6 @@ TilawaNow relies on a structured Supabase database for authentication, performan
 If you plan to use the Leaderboard feature, you will also need to run its setup script in the Supabase SQL Editor:
 - **Leaderboard**: Run the `scripts/setup_leaderboard.sql` file. This creates a secure RPC function to safely rank users without exposing personal data.
 
-### 📧 SMTP Setup (Optional)
-This is required specifically for the **Contact Form** and **Invite** features. (Note: Supabase Auth emails are managed separately in the Supabase Dashboard).
-
-To enable these features, configure your SMTP provider (e.g., Resend, Mailtrap) in your `.env` file:
-- **Provider Settings**: Fill in `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, and `SMTP_PASS`.
-
 ### 4. Run Development Server
 ```bash
 npm run dev
@@ -133,7 +125,7 @@ npm run build
 npm audit
 ```
 
-Use a preview deployment to check Supabase sign-in and progress sync, Puter chat, SMTP delivery, and Razorpay checkout in test mode. Configure deployment-level rate limits for `/api/contact`, `/api/invite`, and `/api/razorpay` to enforce limits across serverless instances.
+Use a preview deployment to check Supabase sign-in and progress sync, Puter chat, and Razorpay checkout in test mode. Configure deployment-level rate limits for `/api/razorpay` to enforce limits across serverless instances.
 
 ## 📄 License
 

@@ -133,7 +133,7 @@ PRINCIPLE: You are a Technical Guide, not a Sheikh. Do not interpret the Quran. 
 
 7) UNKNOWN ISSUES
 - If a user reports a bug you don't know:
-  - "I'm sorry you're facing this. Please try refreshing the page. If the issue persists, you can email our dev team at tilawanow@gmail.com."
+  - "I'm sorry you're facing this. Please try refreshing the page. If the issue persists, you can email risvandev@gmail.com or message +91 88484 60715 on WhatsApp ([[NAVIGATE:/contact]])."
 
 END OF SYSTEM PROMPT`;
 

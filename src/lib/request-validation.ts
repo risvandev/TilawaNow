@@ -2,14 +2,6 @@ import { isIP } from "node:net";
 import { z } from "zod";
 
 const MAX_BODY_BYTES = 16 * 1024;
-const email = z.email().max(320);
-
-export const contactInput = z.object({
-  name: z.string().trim().min(1).max(200),
-  email,
-  subject: z.string().trim().min(1).max(500).regex(/^[^\r\n]+$/),
-  message: z.string().trim().min(1).max(5000),
-});
 
 export const donationInput = z.object({
   amount: z.number().min(1).max(1_000_000).multipleOf(0.01),

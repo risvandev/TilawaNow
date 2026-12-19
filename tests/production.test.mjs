@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { getAssistantPath } from "../src/lib/assistant-navigation.ts";
 import { sanitizeQuranMarkup, sanitizeTajweedMarkup } from "../src/lib/quran-markup.ts";
-import { contactInput, createRateLimiter, donationInput, readJson } from "../src/lib/request-validation.ts";
+import { createRateLimiter, donationInput, readJson } from "../src/lib/request-validation.ts";
 
 test("the source formatting needed by the Quran reader is preserved", () => {
   assert.equal(sanitizeTajweedMarkup("<rule class=ham_wasl>ٱ</rule>للَّهِ"), '<rule class="ham_wasl">ٱ</rule>للَّهِ');
@@ -22,8 +22,7 @@ test("malformed or oversized JSON is rejected before validation", async () => {
   assert.deepEqual(await readJson(request('{"message":"أ"}')), { message: "أ" });
 });
 
-test("contact and donation schemas reject invalid values", () => {
-  assert.equal(contactInput.safeParse({ name: "Reader", email: "reader@example.com", subject: "Question", message: [] }).success, false);
+test("donation schema rejects invalid values", () => {
   assert.equal(donationInput.safeParse({ amount: 5.03, currency: "USD" }).success, true);
   assert.equal(donationInput.safeParse({ amount: 5.031, currency: "USD" }).success, false);
   assert.equal(donationInput.safeParse({ amount: 5, currency: "OTHER" }).success, false);

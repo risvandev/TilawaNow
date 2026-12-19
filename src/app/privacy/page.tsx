@@ -5,7 +5,7 @@ import { ChevronLeft, Clock } from "lucide-react";
 import { useSmartBack } from "@/hooks/use-smart-back";
 
 const EFFECTIVE_DATE = "December 18, 2026";
-const CONTACT_EMAIL = "tilawanow@gmail.com";
+const CONTACT_EMAIL = "risvandev@gmail.com";
 
 const H3 = ({ children }: { children: React.ReactNode }) => (
   <h3 className="text-xl font-bold text-foreground border-b border-border pb-2 w-fit">{children}</h3>
@@ -87,11 +87,12 @@ const PrivacyPolicy = () => {
           <section className="space-y-8">
             <H3>2. Information that reaches us</H3>
             <div className="space-y-4">
-              <H4>A. Contact form</H4>
+              <H4>A. Messages you send us</H4>
               <p>
-                If you use the contact form, we receive your name, email address, subject and message by email so we can
-                reply. An automatic confirmation is sent to the address you enter. We keep these emails only as long as
-                needed to handle your request and for our records.
+                If you email us or message us on WhatsApp, we receive your message and whatever details your email or
+                WhatsApp account shares, such as your address, name or phone number. We use them only to reply, and keep
+                them only as long as needed to handle your request and for our records. Email and WhatsApp are run by
+                their own providers under their own privacy policies.
               </p>
             </div>
             <div className="space-y-4">
@@ -208,7 +209,7 @@ const PrivacyPolicy = () => {
             <H3>10. Children</H3>
             <p>
               TilawaNow can be used by people of all ages to read and listen to the Qur’an, and it doesn’t ask for personal
-              information to do so. The AI features, contact form and donations are intended for users aged 13 or older
+              information to do so. The AI features, messaging us and donations are intended for users aged 13 or older
               (or the minimum age in your country, if higher). If you believe a child has sent us personal information,
               contact us and we will delete it.
             </p>
@@ -235,7 +236,7 @@ const PrivacyPolicy = () => {
             <p>Questions or requests about privacy:</p>
             <div className="space-y-1 text-foreground/90">
               <p>Email: <a className="underline" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></p>
-              <p>Website: tilawanow.vercel.app · <Link href="/contact" className="underline">Contact form</Link></p>
+              <p>Website: tilawanow.vercel.app · <Link href="/contact" className="underline">Contact</Link></p>
             </div>
           </section>
 

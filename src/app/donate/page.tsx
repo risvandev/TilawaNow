@@ -4,9 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ArrowLeft, Code2, Globe, Loader2, Server } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import { getUserData } from "@/lib/user-data/store";
 import { useSmartBack } from "@/hooks/use-smart-back";
 import { cn } from "@/lib/utils";
@@ -174,105 +172,100 @@ export default function DonatePage() {
         <ArrowLeft className="h-4 w-4" /> Back
       </button>
 
-      <div className="grid gap-10 lg:grid-cols-[1fr_400px] lg:gap-14">
-        <div className="min-w-0">
-          <h1 className="text-3xl font-bold tracking-tight text-foreground md:text-4xl">Support TilawaNow</h1>
-          <p className="mt-4 max-w-xl text-base leading-relaxed text-muted-foreground md:text-lg">
-            TilawaNow is free, with no ads, no accounts and nothing locked behind a payment. It keeps running because people who use it chip in.
-          </p>
+      <h1 className="sr-only">Support TilawaNow</h1>
 
-          <h2 className="mt-10 text-lg font-semibold text-foreground">What your donation pays for</h2>
-          <ul className="mt-4 space-y-4">
-            {[
-              { icon: Server, title: "Fast, reliable hosting", body: "The app runs on free hosting today. As more people listen, it needs paid servers to stay quick everywhere." },
-              { icon: Globe, title: "A permanent home", body: "A dedicated domain, so links you share keep working." },
-              { icon: Code2, title: "New features", body: "Time to keep building: more reciters, better offline listening, and tools for understanding." },
-            ].map(({ icon: Icon, title, body }) => (
-              <li key={title} className="flex gap-4">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-muted"><Icon className="h-5 w-5" /></span>
-                <span>
-                  <span className="block font-medium text-foreground">{title}</span>
-                  <span className="mt-0.5 block text-sm leading-relaxed text-muted-foreground">{body}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-
-          <h2 className="mt-12 text-lg font-semibold text-foreground">Questions</h2>
-          <dl className="mt-4 divide-y divide-border rounded-2xl border border-border bg-card">
-            {[
-              { q: "How can I pay?", a: "Through Razorpay, with UPI, net banking or a debit or credit card, including international cards." },
-              { q: "Do I get anything extra?", a: "No. Everything in TilawaNow is free for everyone and always will be. Your support keeps it that way." },
-              { q: "Can I stop a monthly donation?", a: "Yes, at any time. Contact us and we'll cancel it." },
-              { q: "Can I get a refund or a tax receipt?", a: "Donations are voluntary and final, and they aren't tax-deductible (there is no 80G certificate)." },
-            ].map(({ q, a }) => (
-              <div key={q} className="px-5 py-4">
-                <dt className="text-sm font-medium text-foreground">{q}</dt>
-                <dd className="mt-1 text-sm leading-relaxed text-muted-foreground">{a}</dd>
-              </div>
-            ))}
-          </dl>
-          <p className="mt-4 text-sm text-muted-foreground">
-            Read how donations are used in the <Link href="/funding-policy" className="text-foreground underline underline-offset-4">funding policy</Link>, or{" "}
-            <Link href="/contact" className="text-foreground underline underline-offset-4">contact us</Link>.
-          </p>
-
-          <p className="mt-10 text-foreground">Jazakallah khair,</p>
-          <p className="text-sm text-muted-foreground">Muhammed Risvan</p>
-        </div>
-
-        <aside aria-labelledby="donate-title" className="lg:sticky lg:top-20 lg:self-start">
-          <div className="rounded-2xl border border-border bg-card p-5 md:p-6">
-            <div className="flex items-center justify-between gap-3">
-              <h2 id="donate-title" className="font-semibold text-foreground">Donate</h2>
-              <label className="sr-only" htmlFor="currency">Currency</label>
-              <select id="currency" value={currency} onChange={(e) => handleCurrencyChange(e.target.value as CurrencyCode)}
-                className="h-9 rounded-full border border-border bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                {Object.keys(CURRENCY_CONFIG).map((code) => <option key={code} value={code}>{code}</option>)}
-              </select>
+      <article className="letter-sheet">
+        <div className="letter-frame grid lg:grid-cols-[1fr_360px]">
+          <div className="px-6 py-8 sm:px-10 sm:py-12">
+            <p dir="rtl" lang="ar" className="letter-rule font-calligraphy text-4xl leading-[1.6]">السلام عليكم</p>
+            <div className="letter-body mt-6 max-w-[34em] space-y-5">
+              <p>
+                I&rsquo;m Risvan, and I build TilawaNow on my own. I wanted a place to listen to the Qur&rsquo;an and read it
+                without ads, sign-ups or anything locked behind a payment, so that&rsquo;s what it is, and I&rsquo;d like to keep
+                it that way.
+              </p>
+              <p>
+                Today it runs on free hosting, with text and recitations from Quran.com. As more people listen each day, it
+                needs paid servers to stay quick, a proper domain so the links you share keep working, and time for me to keep
+                building it.
+              </p>
+              <p>If TilawaNow has been useful to you, a gift of any size helps carry that.</p>
             </div>
+            <p className="letter-body mt-8">Jazakallah khair,</p>
+            <p className="letter-body letter-muted">Muhammed Risvan</p>
+          </div>
 
-            <div role="radiogroup" aria-label="How often" className="mt-4 grid grid-cols-2 rounded-full bg-muted p-1">
+          <section aria-labelledby="slip-title" className="reply-slip px-6 py-8 sm:px-10 lg:px-8 lg:py-12">
+            <h2 id="slip-title" className="text-sm font-medium">Your gift</h2>
+
+            <div role="radiogroup" aria-label="How often" className="mt-4 flex gap-5 text-sm">
               {(["one-time", "monthly"] as const).map((type) => (
                 <button key={type} type="button" role="radio" aria-checked={donationType === type} onClick={() => handleDonationTypeChange(type)}
-                  className={cn("rounded-full py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    donationType === type ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
-                  {type === "one-time" ? "Once" : "Monthly"}
+                  className={cn("border-b-2 pb-1 transition-colors", donationType === type ? "border-current font-medium" : "letter-muted border-transparent hover:text-current")}>
+                  {type === "one-time" ? "Just once" : "Every month"}
                 </button>
               ))}
             </div>
 
-            <div role="radiogroup" aria-label="Amount" className="mt-4 grid grid-cols-3 gap-2">
+            <div role="radiogroup" aria-label="Amount" className="mt-5 grid grid-cols-3 gap-2">
               {amounts.map((amt) => (
                 <button key={amt} type="button" role="radio" aria-checked={selectedTier === amt}
                   onClick={() => { setSelectedTier(amt); setCustomAmount(""); }}
-                  className={cn("h-11 rounded-full border text-sm font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    selectedTier === amt ? "border-foreground bg-foreground text-background" : "border-border text-foreground hover:bg-muted")}>
+                  className="slip-choice h-11 rounded-full text-sm font-medium tabular-nums">
                   {currentConfig.symbol}{amt.toLocaleString()}
                 </button>
               ))}
             </div>
 
             {donationType === "one-time" && (
-              <div className="relative mt-2">
-                <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">{currentConfig.symbol}</span>
+              <div className="mt-4 flex items-baseline gap-2">
+                <span className="letter-muted text-sm">{currentConfig.symbol}</span>
                 <label htmlFor="custom-amount" className="sr-only">Another amount</label>
-                <Input id="custom-amount" type="number" inputMode="decimal" min={1} value={customAmount} placeholder="Another amount"
+                <input id="custom-amount" type="number" inputMode="decimal" min={1} value={customAmount} placeholder="Another amount"
                   onChange={(e) => { setSelectedTier("custom"); setCustomAmount(e.target.value); }}
                   onFocus={() => setSelectedTier("custom")}
-                  className={cn("h-11 rounded-full pl-8", selectedTier === "custom" && "border-foreground")} />
+                  className="slip-input h-10 w-full text-sm" />
               </div>
             )}
 
-            <Button className="mt-5 h-12 w-full rounded-full text-base" onClick={handleRazorpayDonate}
-              disabled={isProcessingDonation || !currentAmount || currentAmount < 1}>
+            <button type="button" onClick={handleRazorpayDonate} disabled={isProcessingDonation || !currentAmount || currentAmount < 1}
+              className="slip-button mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full text-base font-medium transition-opacity">
               {isProcessingDonation ? <><Loader2 className="h-5 w-5 animate-spin" /> Opening payment</>
-                : formatted ? (donationType === "monthly" ? `Donate ${formatted} a month` : `Donate ${formatted}`) : "Choose an amount"}
-            </Button>
-            <p className="mt-3 text-center text-xs text-muted-foreground">Payments are handled by Razorpay. We never see your card details.</p>
-          </div>
-        </aside>
-      </div>
+                : formatted ? (donationType === "monthly" ? `Give ${formatted} a month` : `Give ${formatted}`) : "Choose an amount"}
+            </button>
+
+            <div className="letter-muted mt-4 flex items-center justify-between gap-3 text-xs">
+              <span>Paid securely through Razorpay</span>
+              <label className="sr-only" htmlFor="currency">Currency</label>
+              <select id="currency" value={currency} onChange={(e) => handleCurrencyChange(e.target.value as CurrencyCode)}
+                className="slip-input h-8 cursor-pointer pr-1 text-xs">
+                {Object.keys(CURRENCY_CONFIG).map((code) => <option key={code} value={code} className="bg-background text-foreground">{code}</option>)}
+              </select>
+            </div>
+          </section>
+        </div>
+      </article>
+
+      <section aria-labelledby="questions" className="mx-auto mt-14 max-w-2xl">
+        <h2 id="questions" className="text-lg font-semibold text-foreground">Questions</h2>
+        <dl className="mt-4 space-y-5 text-sm leading-relaxed">
+          {[
+            { q: "How can I pay?", a: "With UPI, net banking, or a debit or credit card, including cards from outside India. Razorpay handles the payment; TilawaNow never sees your card details." },
+            { q: "Do I get anything for it?", a: "No. Everything in TilawaNow is free for everyone, and will stay that way." },
+            { q: "Can I stop giving monthly?", a: "Yes, at any time. Write to me and I'll cancel it." },
+            { q: "Refunds and tax receipts", a: "Gifts are voluntary and final, and they aren't tax-deductible (there is no 80G certificate)." },
+          ].map(({ q, a }) => (
+            <div key={q} className="border-b border-border pb-5 last:border-0">
+              <dt className="font-medium text-foreground">{q}</dt>
+              <dd className="mt-1 text-muted-foreground">{a}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="mt-6 text-sm text-muted-foreground">
+          How gifts are used is set out in the <Link href="/funding-policy" className="text-foreground underline underline-offset-4">funding policy</Link>.
+          Questions? <Link href="/contact" className="text-foreground underline underline-offset-4">Get in touch</Link>.
+        </p>
+      </section>
     </div>
   );
 }
