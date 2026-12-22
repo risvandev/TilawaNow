@@ -388,7 +388,8 @@ export const MainLayout = ({ children, showSidebar = true }: MainLayoutProps) =>
         <AppSidebar topOffset />
         <main
           className={cn(
-            "relative flex min-w-0 flex-1 flex-col",
+            // Clip anything wider than the screen, so a phone can't be dragged sideways.
+            "relative flex min-w-0 flex-1 flex-col overflow-x-clip",
             isFullViewportPage
               ? "min-h-0 overflow-hidden"
               : isPlayerVisible ? "pb-[136px] md:pb-[88px]" : "pb-16 md:pb-0",

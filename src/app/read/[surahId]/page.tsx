@@ -437,7 +437,7 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
     <div className="mx-auto w-full max-w-[1800px] px-4 md:px-6" style={{ "--reader-scale": scale } as React.CSSProperties}>
       {/* Reader bar */}
       <div className="sticky top-14 z-30 -mx-4 border-b border-border bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/85 md:-mx-6 md:px-6">
-        <div className="mx-auto flex h-[52px] max-w-3xl items-center gap-2">
+        <div className="mx-auto flex h-[52px] max-w-3xl items-center gap-1 sm:gap-2">
           <Link href="/read" aria-label="All surahs" title="All surahs" className="grid h-9 w-9 shrink-0 place-items-center rounded-full outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
             <ArrowLeft className="h-5 w-5" />
           </Link>
@@ -445,7 +445,7 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
             <span className="mr-1.5 tabular-nums text-muted-foreground">{surah.id}</span>{surah.name_simple}
           </p>
 
-          <div role="tablist" aria-label="View" className="mx-auto flex shrink-0 rounded-full bg-muted p-1 lg:mx-0 lg:ml-auto">
+          <div role="tablist" aria-label="View" className="mx-auto flex min-w-0 rounded-full bg-muted p-1 sm:shrink-0 lg:mx-0 lg:ml-auto">
             {([["verses", "Verse by verse", "Verses", Rows3], ["mushaf", "Mushaf", "Mushaf", BookOpen], ["watch", "Watch", "Watch", MonitorPlay]] as const).map(([value, label, short, Icon]) => (
               <button
                 key={value}
@@ -454,11 +454,11 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
                 aria-selected={mode === value}
                 onClick={() => mode !== value && setMode(value)}
                 className={cn(
-                  "inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring sm:px-3",
+                  "inline-flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-full px-2 text-[13px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring min-[380px]:px-2.5 sm:px-3 sm:text-sm",
                   mode === value ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
                 )}
               >
-                <Icon className="hidden h-4 w-4 sm:block" aria-hidden /><span className="sm:hidden">{short}</span><span className="hidden sm:inline">{label}</span>
+                <Icon className="hidden h-4 w-4 sm:block" aria-hidden /><span className="truncate sm:hidden">{short}</span><span className="hidden sm:inline">{label}</span>
               </button>
             ))}
           </div>
@@ -476,8 +476,9 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
             <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs" aria-hidden>▾</span>
           </label>
 
+          {/* Hidden on the narrowest phones, where the page's own play button sits just below. */}
           {hasAudio && (
-            <button type="button" onClick={onMainPlay} aria-label={`${playLabel} ${surah.name_simple}`} title={playLabel} className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-foreground text-background outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <button type="button" onClick={onMainPlay} aria-label={`${playLabel} ${surah.name_simple}`} title={playLabel} className="hidden h-9 w-9 shrink-0 place-items-center rounded-full bg-foreground text-background outline-none focus-visible:ring-2 focus-visible:ring-ring min-[360px]:grid">
               {isThisSurah && isPlaying ? <Pause className="h-4 w-4 fill-current" /> : <Play className="ml-0.5 h-4 w-4 fill-current" />}
             </button>
           )}
