@@ -1,74 +1,35 @@
 "use client";
 
-import { useState, useEffect, useMemo, useRef, memo } from "react";
-import ReactMarkdown from "react-markdown";
-import { getAssistantPath } from "@/lib/assistant-navigation";
-import Image from "next/image";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import { Checkbox } from "@/components/ui/checkbox";
+import ReactMarkdown from "react-markdown";
+import { toast } from "sonner";
 import {
-  Send,
-  ArrowRight,
-  ArrowDown,
-  Info,
-  ChevronDown,
-  X,
-  Quote,
-  Copy,
-  Sparkles,
-  LogOut,
-  MessageSquarePlus,
-  Loader2,
-  Square
+  ArrowDown, ArrowRight, ArrowUp, Check, Copy, Loader2, LogOut, MoreHorizontal,
+  Quote, RotateCcw, Sparkles, SquarePen, Square, X,
 } from "lucide-react";
-
-import getPuter from "@/lib/puter-service";
+import { Button } from "@/components/ui/button";
 import {
-  streamChatWithAI,
-  ChatMessage,
-  generateCompanionSystemPrompt,
-  AIChatMode,
-  determineRequiredTools,
-  executeTextToolCall,
-  getToolStatusMessage
-} from "@/lib/ai-service";
-import { useToast } from "@/hooks/use-toast";
-import { useAICompanion } from "@/contexts/AICompanionContext";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { getAssistantPath } from "@/lib/assistant-navigation";
+import { loadPuter, getPuter } from "@/lib/puter-service";
+import {
+  streamChatWithAI, ChatMessage, generateCompanionSystemPrompt, AIChatMode,
+  determineRequiredTools, executeTextToolCall, getToolStatusMessage,
+} from "@/lib/ai-service";
+import { useAICompanion } from "@/contexts/AICompanionContext";
 import { cn } from "@/lib/utils";
 
 const QURAN_EXPERT_PROMPT = `SYSTEM PROMPT — TilawaNow Islamic Assistant
 
-You are a grounded, reliable Quranic companion. 
+You are a grounded, reliable Quranic companion.
 Your primary goal is to help users understand the Quran through verified classical interpretations.
 
 OPERATING MODES:
 1. QUICK: Brief, direct answers based on reliable knowledge.
-2. RESEARCH: High-level academic analysis with fallback to web search ONLY for modern scholarly context. Always prioritize classical sources first.
+2. RESEARCH: Deeper, more detailed analysis. Always prioritize classical sources.
 
 AVAILABLE TOOLS & CONTEXT:
 The system automatically fetches Quranic text, translations, and Tafsir for you before you respond.
@@ -82,948 +43,536 @@ STRICT PROTOCOL:
 - Do NOT start your response with "Wa Alaikum Assalam" or other greetings unless the user explicitly greeted you in their message.
 `;
 
-const MessageWithOffers = ({ content, onNavigate }: { content: string, onNavigate: (path: string, label: string) => void }) => {
-  const offerRegex = /\[\[OFFER_NAVIGATE:\s*(.*?)\s*\|\s*(.*?)\s*\]\]/g;
-  const cleanText = (content || "").replace(offerRegex, "").trim();
-  const offers: { path: string, label: string }[] = [];
+const HISTORY_KEY = "tilawanow_chat_history";
+const OFFER = /\[\[OFFER_NAVIGATE:\s*(.*?)\s*\|\s*(.*?)\s*\]\]/g;
+const NAVIGATE = /\[\[NAVIGATE:\s*(.*?)\s*\]\]/;
 
-  const matches = Array.from((content || "").matchAll(offerRegex));
-  matches.forEach(match => {
-    const path = getAssistantPath(match[1]);
-    if (path) offers.push({ path, label: match[2] });
-  });
+const MODES: { value: AIChatMode; label: string; hint: string }[] = [
+  { value: "Quick", label: "Quick", hint: "Short, fast answers" },
+  { value: "Research", label: "Research", hint: "Longer, more detailed answers from a larger model. Slower, and uses more of your Puter allowance." },
+];
+
+/* ───────────────────────── Messages ───────────────────────── */
+
+/** Markdown is parsed only when a message's text changes. */
+const Markdown = memo(function Markdown({ text }: { text: string }) {
+  return <div className="markdown-content"><ReactMarkdown>{text}</ReactMarkdown></div>;
+});
+
+function CopyReply({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Button variant="ghost" size="sm" className="h-8 gap-1.5 rounded-full px-2.5 text-muted-foreground"
+      onClick={async () => {
+        try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1500); }
+        catch { toast.error("Couldn't copy. Select the text and copy it yourself."); }
+      }}>
+      {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+      {copied ? "Copied" : "Copy"}
+    </Button>
+  );
+}
+
+const MessageItem = memo(function MessageItem({ message, streaming, canRetry, onRetry, onNavigate }: {
+  message: ChatMessage; streaming: boolean; canRetry: boolean;
+  onRetry: () => void; onNavigate: (path: string, label: string) => void;
+}) {
+  const content = message.content || "";
+  if (message.role === "user") {
+    const quote = content.match(/^> (.*)\n\n([\s\S]*)$/);
+    return (
+      <div className="flex justify-end">
+        <div className="max-w-[85%] rounded-3xl rounded-br-lg bg-muted px-4 py-2.5 text-[15px] leading-relaxed text-foreground [overflow-wrap:anywhere] md:max-w-[75%]">
+          {quote && <p className="mb-1.5 border-l-2 border-foreground/25 pl-2.5 text-sm text-muted-foreground line-clamp-3">{quote[1]}</p>}
+          <p className="whitespace-pre-wrap">{quote ? quote[2] : content}</p>
+        </div>
+      </div>
+    );
+  }
+
+  const text = content.replace(OFFER, "").trim();
+  const offers = Array.from(content.matchAll(OFFER))
+    .map((m) => ({ path: getAssistantPath(m[1]), label: m[2] }))
+    .filter((o): o is { path: string; label: string } => !!o.path);
 
   return (
-    <div className="space-y-4">
-      <div className="markdown-content">
-        <ReactMarkdown>{cleanText}</ReactMarkdown>
-      </div>
-      {offers.length > 0 && (
-        <div className="flex flex-wrap gap-2 pt-2 animate-in fade-in slide-in-from-bottom-2 duration-500">
-          {offers.map((offer, i) => (
-            <Button
-              key={i}
-              variant="hero"
-              size="sm"
-              className="rounded-xl flex items-center gap-2 group/btn"
-              onClick={() => onNavigate(offer.path, offer.label)}
-            >
-              <span>{offer.label}</span>
-              <ArrowRight className="w-3.5 h-3.5 group-hover/btn:translate-x-1 transition-transform" />
+    <div className="ai-response-content group min-w-0 text-[15px] leading-relaxed [overflow-wrap:anywhere] md:text-base">
+      <Markdown text={text} />
+      {!streaming && offers.length > 0 && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {offers.map((offer) => (
+            <Button key={offer.path + offer.label} variant="secondary" size="sm" className="gap-1.5 rounded-full" onClick={() => onNavigate(offer.path, offer.label)}>
+              {offer.label}<ArrowRight className="h-3.5 w-3.5" />
             </Button>
           ))}
         </div>
       )}
-    </div>
-  );
-};
-
-const ChatMessageList = memo(({
-  messages,
-  isLoading,
-  executeNavigation,
-  toast,
-  toolStatus
-}: {
-  messages: ChatMessage[];
-  isLoading: boolean;
-  executeNavigation: (path: string, label: string) => void;
-  toast: any;
-  toolStatus: string | null;
-}) => {
-  return (
-    <div className="mx-auto max-w-3xl space-y-5 px-4 py-4 sm:px-6 md:space-y-7 md:py-6">
-      {messages.map((message, index) => {
-        if (message.role === "assistant" && !message.content && isLoading && index === messages.length - 1) {
-          return (
-            <div key={index} className="flex justify-start pt-6 pb-2 w-full">
-              <div className="w-full">
-                {toolStatus ? (
-                  <div className="flex items-center text-sm font-medium text-muted-foreground ml-2">
-                    <span>{toolStatus.replace(/\.+$/, "")}</span>
-                    <span className="wave-dot tracking-widest text-primary/70">.</span>
-                    <span className="wave-dot tracking-widest text-primary/70">.</span>
-                    <span className="wave-dot tracking-widest text-primary/70">.</span>
-                  </div>
-                ) : (
-                  <div className="flex items-center text-sm font-medium text-muted-foreground ml-2">
-                    <span>Thinking</span>
-                    <span className="wave-dot tracking-widest text-primary/70">.</span>
-                    <span className="wave-dot tracking-widest text-primary/70">.</span>
-                    <span className="wave-dot tracking-widest text-primary/70">.</span>
-                  </div>
-                )}
-              </div>
-            </div>
-          );
-        }
-
-        if (message.role === "assistant" && !message.content) {
-          return <p key={index} role="status" className="rounded-xl border border-border bg-secondary/50 px-4 py-3 text-sm text-foreground">No reply was received. Send your question again to retry.</p>;
-        }
-
-        return (
-          <div key={index} id={`message-${index}`} className={cn(
-            "flex min-w-0",
-            message.role === "user" ? "justify-end gap-4" : "justify-start gap-0"
-          )}>
-            <div className={cn(
-              "min-w-0 rounded-2xl [overflow-wrap:anywhere]",
-              message.role === "user"
-                ? "max-w-[90%] md:max-w-[80%] bg-secondary px-4 py-2.5 text-foreground rounded-3xl rounded-tr-md shadow-sm"
-                : "w-full px-0 bg-transparent border-none shadow-none py-1"
-            )}>
-              <div className="text-sm md:text-base leading-relaxed selection:bg-primary/30">
-                {message.role === "assistant" ? (
-                  <div className="ai-response-content">
-                    <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-muted-foreground"><Sparkles aria-hidden="true" className="size-4" />TilawaNow AI</div>
-                    {isLoading && index === messages.length - 1 && toolStatus && (
-                      <div className="flex items-center text-sm font-medium text-muted-foreground mb-3 w-fit ml-2">
-                        <span>{toolStatus.replace(/\.+$/, "")}</span>
-                        <span className="wave-dot tracking-widest text-primary/70">.</span>
-                        <span className="wave-dot tracking-widest text-primary/70">.</span>
-                        <span className="wave-dot tracking-widest text-primary/70">.</span>
-                      </div>
-                    )}
-                    <MessageWithOffers content={message.content || ""} onNavigate={executeNavigation} />
-                    {message.role === "assistant" && message.content && !isLoading && (
-                      <div className="flex justify-start mt-4 pt-2 border-t border-primary/5">
-                        <Button
-                          aria-label="Copy reply"
-                          variant="ghost"
-                          size="sm"
-                          className="h-8 gap-2 text-[10px] font-bold text-muted-foreground hover:text-primary transition-all rounded-lg group/copy"
-                          onClick={() => {
-                            navigator.clipboard.writeText(message.content || "");
-                          }}
-                        >
-                          <Copy className="w-3.5 h-3.5 group-hover/copy:scale-110 transition-transform" />
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="markdown-content">
-                    <ReactMarkdown>{message.content || ""}</ReactMarkdown>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        );
-      })}
+      {!streaming && text && (
+        <div className="-ml-2.5 mt-2 flex gap-1 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 md:[.is-last_&]:opacity-100">
+          <CopyReply text={text} />
+          {canRetry && (
+            <Button variant="ghost" size="sm" className="h-8 gap-1.5 rounded-full px-2.5 text-muted-foreground" onClick={onRetry}>
+              <RotateCcw className="h-4 w-4" /> Try again
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 });
-ChatMessageList.displayName = "ChatMessageList";
 
-const AIAssistance = () => {
+/* ───────────────────────── Connect screen ───────────────────────── */
+
+function ConnectScreen({ ready, connecting, failed, onConnect, suggestions }: {
+  ready: boolean; connecting: boolean; failed: boolean; onConnect: () => void; suggestions: string[];
+}) {
+  return (
+    <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-5 py-10">
+      <div className="w-full max-w-md">
+        <span className="grid h-12 w-12 place-items-center rounded-2xl bg-muted"><Sparkles className="h-6 w-6" /></span>
+        <h1 className="mt-5 text-2xl font-bold tracking-tight text-foreground md:text-3xl">Ask AI about the Qur&rsquo;an</h1>
+        <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">
+          Ask what a verse means, what a surah is about, or where the Qur&rsquo;an speaks of something. Answers draw on the
+          verse text, its translation and Ibn Kathir&rsquo;s tafsir.
+        </p>
+
+        <ul className="mt-6 space-y-2 text-sm">
+          {suggestions.slice(0, 3).map((s) => (
+            <li key={s} className="rounded-2xl border border-border px-4 py-3 text-foreground/80">{s}</li>
+          ))}
+        </ul>
+
+        <div className="mt-8 rounded-2xl border border-border bg-card p-5">
+          <h2 className="font-medium text-foreground">Connect Puter to start</h2>
+          <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+            Ask AI runs on Puter, a free service. Sign in or create a Puter account once in the window that opens. Your
+            questions go to Puter, not to TilawaNow.
+          </p>
+          <Button onClick={onConnect} disabled={!ready || connecting} className="mt-4 h-11 w-full rounded-full text-[15px]">
+            {!ready ? <><Loader2 className="h-4 w-4 animate-spin" /> Loading</>
+              : connecting ? <><Loader2 className="h-4 w-4 animate-spin" /> Waiting for Puter…</>
+              : "Connect with Puter"}
+          </Button>
+          {failed && (
+            <p role="alert" className="mt-3 text-sm text-muted-foreground">
+              The Puter window closed before you signed in. Try again; if no window opens, allow pop-ups for this site.
+            </p>
+          )}
+        </div>
+        <p className="mt-4 text-center text-xs text-muted-foreground">
+          How Puter handles your questions is covered in the <Link href="/privacy" className="underline underline-offset-2">privacy policy</Link>.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/* ───────────────────────── Page ───────────────────────── */
+
+export default function AIPage() {
   const router = useRouter();
-  const { toast } = useToast();
   const { currentContext, userAIMemory } = useAICompanion();
 
-  // AI Modes & State
+  const [mounted, setMounted] = useState(false);
+  const [puterReady, setPuterReady] = useState(false);
+  const [signedIn, setSignedIn] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+  const [connectFailed, setConnectFailed] = useState(false);
+
   const [chatMode, setChatMode] = useState<AIChatMode>("Quick");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [mounted, setMounted] = useState(false);
-  const [isMultiline, setIsMultiline] = useState(false);
-  const [dontShowNewChatConfirm, setDontShowNewChatConfirm] = useState(false);
-  const [rememberNewChatChoice, setRememberNewChatChoice] = useState(false);
   const [toolStatus, setToolStatus] = useState<string | null>(null);
-
-  // Contextual Follow-up State
+  const [error, setError] = useState<string | null>(null);
   const [quotedText, setQuotedText] = useState<string | null>(null);
-  const [selectionPopup, setSelectionPopup] = useState<{ text: string, x: number, y: number } | null>(null);
-
-  // Puter State
-  const [isPuterSignedIn, setIsPuterSignedIn] = useState(false);
-  const [showOnboarding, setShowOnboarding] = useState(false);
+  const [selectionPopup, setSelectionPopup] = useState<{ text: string; x: number; y: number } | null>(null);
   const [showJump, setShowJump] = useState(false);
-  const keepLatestVisible = useRef(true);
 
-  // Auto-resizing Textarea Ref
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const messageListRef = useRef<HTMLDivElement>(null);
-  const lastPinnedScrollTop = useRef(0);
-  const abortControllerRef = useRef<AbortController | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const keepLatestVisible = useRef(true);
+  const lastPinnedTop = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
 
-  const adjustTextareaHeight = () => {
-    const textarea = textareaRef.current;
-    if (!textarea) return;
+  const verseKey = currentContext.verseKey;
+  const suggestions = [
+    ...(verseKey ? [`Explain verse ${verseKey}, the one I was reading`] : []),
+    "What is Ayat al-Kursi (2:255) about?",
+    "What are the main themes of Surah Al-Kahf?",
+    "Which verses talk about patience?",
+    "What does Ibn Kathir say about 1:5?",
+  ].slice(0, 4);
 
-    // Use rAF to check native height without forcing layout recalculations
-    requestAnimationFrame(() => {
-      const scrollH = textarea.scrollHeight;
-
-      setIsMultiline((prev) => {
-        if (scrollH > 44) return true;
-        if (textarea.value.length <= 12 && !textarea.value.includes('\n')) return false;
-        return prev;
-      });
-    });
-  };
-
-  useEffect(() => {
-    adjustTextareaHeight();
-  }, [input]);
-
+  // Restore this tab's conversation and connect to Puter.
   useEffect(() => {
     setMounted(true);
-    const savedNewChatPref = localStorage.getItem("dontShowNewChatConfirm") === "true";
-    setDontShowNewChatConfirm(savedNewChatPref);
-    // Load chat history from session storage on mount
-    const savedChat = sessionStorage.getItem("tilawanow_chat_history");
-    if (savedChat) {
-      try {
-        const parsed = JSON.parse(savedChat);
-        if (Array.isArray(parsed)) {
-          const safeMessages = parsed.map((m: any) => ({
-            ...m,
-            content: typeof m.content === 'string' ? m.content : (m.content ? JSON.stringify(m.content) : "")
-          }));
-          setMessages(safeMessages);
-        }
-      } catch (e) {
-        console.error("Failed to load chat history:", e);
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(HISTORY_KEY) ?? "null");
+      if (Array.isArray(saved)) {
+        setMessages(saved
+          .filter((m) => m && (m.role === "user" || m.role === "assistant"))
+          .map((m) => ({ role: m.role, content: typeof m.content === "string" ? m.content : "" })));
       }
-    }
+    } catch { /* ignore a damaged saved chat */ }
+    let live = true;
+    loadPuter().then((puter) => {
+      if (!live || !puter) return;
+      setPuterReady(true);
+      setSignedIn(!!puter.auth.isSignedIn());
+    }).catch(() => { if (live) setPuterReady(true); });
+    return () => { live = false; };
   }, []);
 
-  // Persist messages to session storage whenever they change
+  // Save the conversation when a reply finishes, not on every streamed word.
   useEffect(() => {
-    if (mounted) {
-      if (messages.length > 0) {
-        sessionStorage.setItem("tilawanow_chat_history", JSON.stringify(messages));
-      } else {
-        sessionStorage.removeItem("tilawanow_chat_history");
-      }
-    }
-  }, [messages, mounted]);
+    if (!mounted || isLoading) return;
+    const finished = messages.filter((m) => m.content);
+    if (finished.length) sessionStorage.setItem(HISTORY_KEY, JSON.stringify(finished));
+    else sessionStorage.removeItem(HISTORY_KEY);
+  }, [messages, mounted, isLoading]);
 
-  // Initialize Puter from SDK
+  // Keep the newest text in view while it arrives, unless the reader scrolled up.
   useEffect(() => {
-    if (mounted) {
-      const checkPuter = () => {
-        const p = getPuter();
-        if (p) {
-          const signedIn = p.auth.isSignedIn();
-          setIsPuterSignedIn(signedIn);
-          setShowOnboarding(!signedIn);
-          return true;
-        }
-        return false;
-      };
-
-      if (!checkPuter()) {
-        const interval = setInterval(() => {
-          if (checkPuter()) clearInterval(interval);
-        }, 100);
-        return () => clearInterval(interval);
-      }
-    }
-  }, [mounted, toast]);
-
-  const hasConversation = messages.length > 0 || isLoading;
-  const timelineNodes = useMemo(() => {
-    return (messages || [])
-      .map((msg, idx) => ({ ...msg, originalIndex: idx }))
-      .filter(msg => msg?.role === "user");
-  }, [messages]);
-
-  const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    const { clientHeight, scrollHeight, scrollTop } = e.currentTarget;
-    setShowJump(scrollHeight - scrollTop - clientHeight >= 80);
-    if (scrollHeight - scrollTop - clientHeight < 80) {
-      keepLatestVisible.current = true;
-    } else if (scrollTop < lastPinnedScrollTop.current - 1) {
-      keepLatestVisible.current = false;
-    }
-  };
-
-  useEffect(() => {
-    const list = messageListRef.current;
+    const list = listRef.current;
     if (!list) return;
-
-    const pinLatest = () => {
+    const pin = () => {
       if (!keepLatestVisible.current) return;
-      list.scrollTo({ top: list.scrollHeight, behavior: "instant" });
-      lastPinnedScrollTop.current = list.scrollTop;
+      list.scrollTop = list.scrollHeight;
+      lastPinnedTop.current = list.scrollTop;
     };
-
-    // The composer and keyboard can resize the transcript without changing its contents.
-    const observer = new ResizeObserver(pinLatest);
+    const observer = new ResizeObserver(pin);
     observer.observe(list);
     if (list.firstElementChild) observer.observe(list.firstElementChild);
-    pinLatest();
+    pin();
     return () => observer.disconnect();
-  }, [mounted, showOnboarding, hasConversation]);
+  }, [mounted, signedIn, messages.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Handle Text Selection for Contextual Follow-up
+  const onListScroll = () => {
+    const list = listRef.current;
+    if (!list) return;
+    const fromBottom = list.scrollHeight - list.scrollTop - list.clientHeight;
+    setShowJump(fromBottom >= 120);
+    if (fromBottom < 80) keepLatestVisible.current = true;
+    else if (list.scrollTop < lastPinnedTop.current - 1) keepLatestVisible.current = false;
+    if (selectionPopup) setSelectionPopup(null);
+  };
+
+  // Select text in a reply to ask a follow-up about it.
   useEffect(() => {
     if (!mounted) return;
-
-    const handleMouseUp = () => {
-      // Small timeout to allow the browser to finalize selection
-      setTimeout(() => {
-        const selection = window.getSelection();
-        if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
-          setSelectionPopup(null);
-          return;
-        }
-
-        const selectedText = selection.toString().trim();
-        if (selectedText.length < 3) {
-          setSelectionPopup(null);
-          return;
-        }
-
-        // Ensure selection is inside an AI assistant response area
-        const range = selection.getRangeAt(0);
-        const container = range.commonAncestorContainer.nodeType === 3
-          ? range.commonAncestorContainer.parentElement
-          : range.commonAncestorContainer as HTMLElement;
-
-        if (!(container as HTMLElement)?.closest('.ai-response-content')) {
-          setSelectionPopup(null);
-          return;
-        }
-
-        const rect = range.getBoundingClientRect();
-        setSelectionPopup({
-          text: selectedText,
-          x: rect.left + rect.width / 2 + window.scrollX,
-          y: rect.top + window.scrollY
-        });
-      }, 50);
-    };
-
-    document.addEventListener("mouseup", handleMouseUp);
-    return () => document.removeEventListener("mouseup", handleMouseUp);
+    const onMouseUp = () => setTimeout(() => {
+      const selection = window.getSelection();
+      const text = selection?.toString().trim() ?? "";
+      if (!selection || selection.isCollapsed || text.length < 3) return setSelectionPopup(null);
+      const range = selection.getRangeAt(0);
+      const node = range.commonAncestorContainer;
+      const element = node.nodeType === 3 ? node.parentElement : (node as HTMLElement);
+      if (!element?.closest(".ai-response-content")) return setSelectionPopup(null);
+      const rect = range.getBoundingClientRect();
+      setSelectionPopup({ text, x: rect.left + rect.width / 2, y: rect.top });
+    }, 30);
+    document.addEventListener("mouseup", onMouseUp);
+    return () => document.removeEventListener("mouseup", onMouseUp);
   }, [mounted]);
 
-  const handlePuterSignIn = async () => {
-    const p = getPuter();
-    if (!p) return;
+  const connect = async () => {
+    const puter = getPuter() ?? await loadPuter().catch(() => null);
+    if (!puter) return;
+    setConnecting(true);
+    setConnectFailed(false);
     try {
-      await p.auth.signIn();
-      setIsPuterSignedIn(true);
-      setShowOnboarding(false);
-      toast({ title: "Connected", description: "Successfully linked to your Puter account." });
-    } catch (e: any) {
-      // Users often close the popup or cancel, so we silently handle it 
-      // instead of showing a scary red error toast.
-      console.log("Puter authentication dismissed or failed:", e);
+      await puter.auth.signIn();
+      setSignedIn(true);
+      toast.success("Connected to Puter");
+      requestAnimationFrame(() => textareaRef.current?.focus());
+    } catch {
+      setConnectFailed(true);
+    } finally {
+      setConnecting(false);
     }
   };
 
-  const executeNavigation = (path: string, label: string) => {
-    const targetPath = getAssistantPath(path);
-    if (!targetPath) return;
-    toast({ title: "Redirecting", description: `Opening ${label} (${targetPath})...` });
-    router.push(targetPath);
+  const disconnect = () => {
+    getPuter()?.auth.signOut();
+    setSignedIn(false);
+    toast("Disconnected from Puter");
   };
 
-  const handleSend = async (messageOverride?: string, forceMode?: AIChatMode) => {
-    const userMessage = (messageOverride || input).trim();
-    if (!userMessage || isLoading) return;
+  const navigateTo = useCallback((path: string, label: string) => {
+    const target = getAssistantPath(path);
+    if (!target) return;
+    toast(`Opening ${label}`);
+    router.push(target);
+  }, [router]);
 
-    const mode = forceMode || chatMode;
+  const stop = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setMessages((prev) => (prev.at(-1)?.role === "assistant" && !prev.at(-1)?.content ? prev.slice(0, -1) : prev));
+    setIsLoading(false);
+    setToolStatus(null);
+  };
+
+  const send = async (text: string, base: ChatMessage[] = messages, quote: string | null = quotedText) => {
+    const question = text.trim();
+    if (!question || isLoading) return;
+    const finalMessage = quote ? `> ${quote}\n\n${question}` : question;
+    const history: ChatMessage[] = [...base, { role: "user", content: finalMessage }];
+
     setInput("");
+    setQuotedText(null);
+    setError(null);
     setShowJump(false);
     setToolStatus(null);
-
-    let finalMessage = userMessage;
-    if (quotedText) {
-      finalMessage = `> ${quotedText}\n\n${userMessage}`;
-      setQuotedText(null);
-    }
-
-    const newMessages: ChatMessage[] = [...messages, { role: "user", content: finalMessage }];
-    setMessages(newMessages);
+    setMessages([...history, { role: "assistant", content: "" }]);
     setIsLoading(true);
     keepLatestVisible.current = true;
 
-    const abortController = new AbortController();
-    abortControllerRef.current = abortController;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const mode = chatMode;
 
     try {
-      const fullSystemPrompt = generateCompanionSystemPrompt(
-        {
-          ...userAIMemory, currentPosition: currentContext.verseKey ? {
-            surahId: currentContext.surahId!,
-            ayahNumber: currentContext.ayahNumber!,
-            verseKey: currentContext.verseKey
-          } : undefined
-        },
-        QURAN_EXPERT_PROMPT
-      );
+      const systemPrompt = generateCompanionSystemPrompt({
+        ...userAIMemory,
+        currentPosition: currentContext.verseKey ? {
+          surahId: currentContext.surahId!, ayahNumber: currentContext.ayahNumber!, verseKey: currentContext.verseKey,
+        } : undefined,
+      }, QURAN_EXPERT_PROMPT);
+      const chat: ChatMessage[] = [{ role: "system", content: systemPrompt }, ...history.slice(-5)];
+      const options = { mode, verseKey: currentContext.verseKey || undefined };
 
-      setMessages(prev => [...prev, { role: "assistant", content: "" }]);
-
-      const chatHistory = [{ role: "system", content: fullSystemPrompt } as ChatMessage, ...newMessages.slice(-5)];
-
-      // 1. PRE-FLIGHT TOOL CHECK
-      const contextOpts = { mode, verseKey: currentContext.verseKey || undefined };
-      const requiredTools = await determineRequiredTools(chatHistory, contextOpts);
-
-      if (abortController.signal.aborted) return;
-      if (requiredTools && requiredTools.length > 0) {
-        let combinedToolResults = "";
-
-        for (const tool of requiredTools) {
-          if (abortController.signal.aborted) return;
-          if (!tool.tool || !tool.verseKey) continue;
-          setToolStatus(getToolStatusMessage(tool.tool));
-
-          const result = await executeTextToolCall(tool.tool, tool.verseKey);
-          combinedToolResults += `[SYSTEM TOOL EXECUTION: ${tool.tool} for ${tool.verseKey}]\nRESULT:\n${result}\n\n`;
-        }
-
-        if (combinedToolResults) {
-          chatHistory.push({
-            role: "system",
-            content: `Use the following fetched data to answer the user:\n\n${combinedToolResults}`
-          });
-        }
+      // Fetch the verses, translation or tafsir the question needs first.
+      const tools = await determineRequiredTools(chat, options);
+      if (controller.signal.aborted) return;
+      let fetched = "";
+      for (const tool of tools ?? []) {
+        if (controller.signal.aborted) return;
+        if (!tool.tool || !tool.verseKey) continue;
+        setToolStatus(getToolStatusMessage(tool.tool));
+        fetched += `[SYSTEM TOOL EXECUTION: ${tool.tool} for ${tool.verseKey}]\nRESULT:\n${await executeTextToolCall(tool.tool, tool.verseKey)}\n\n`;
       }
-
-      if (abortController.signal.aborted) return;
+      if (fetched) chat.push({ role: "system", content: `Use the following fetched data to answer the user:\n\n${fetched}` });
+      if (controller.signal.aborted) return;
       setToolStatus(null);
 
-      // 2. VISIBLE CONVERSATIONAL STREAM
-      let fullResponse = "";
-      await streamChatWithAI(
-        chatHistory,
-        (chunk: string) => {
-          fullResponse += chunk;
-          setMessages(prev => {
-            const updated = [...prev];
-            const lastIndex = updated.length - 1;
-            if (lastIndex >= 0 && updated[lastIndex].role === "assistant") {
-              const displayContent = fullResponse.replace(/\[\[NAVIGATE:.*?\]\]/g, "").trim();
-              updated[lastIndex] = { ...updated[lastIndex], content: displayContent };
-            }
-            return updated;
-          });
-        },
-        contextOpts,
-        abortController.signal
-      );
+      // Stream the reply, drawing at most once per frame.
+      let full = "";
+      let frame = 0;
+      const flush = () => {
+        frame = 0;
+        const shown = full.replace(/\[\[NAVIGATE:.*?\]\]/g, "").trim();
+        setMessages((prev) => {
+          const last = prev.at(-1);
+          if (!last || last.role !== "assistant" || last.content === shown) return prev;
+          return [...prev.slice(0, -1), { ...last, content: shown }];
+        });
+      };
+      await streamChatWithAI(chat, (chunk) => {
+        full += chunk;
+        frame ||= requestAnimationFrame(flush);
+      }, options, controller.signal);
+      if (frame) cancelAnimationFrame(frame);
+      if (controller.signal.aborted) return;
+      flush();
 
-      if (abortController.signal.aborted) return;
-      const navMatch = fullResponse.match(/\[\[NAVIGATE:\s*(.*?)\s*\]\]/);
-      const targetPath = navMatch ? getAssistantPath(navMatch[1]) : null;
-      if (targetPath) {
-        toast({ title: "Auto-Navigating", description: `Taking you to ${targetPath}...` });
-        setTimeout(() => router.push(targetPath), 1000);
+      const target = full.match(NAVIGATE)?.[1];
+      const path = target ? getAssistantPath(target) : null;
+      if (path) {
+        toast(`Opening ${path}`);
+        setTimeout(() => router.push(path), 900);
       }
-
-    } catch (error: any) {
-      if (abortController.signal.aborted) return;
-      const errMsg = error?.message ? (typeof error.message === 'string' ? error.message : JSON.stringify(error.message)) : "An unexpected error occurred.";
-      toast({ variant: "destructive", title: "Error", description: errMsg });
-
-      // Force re-login on authentication or token errors to "clean" the state
-      if (errMsg.toLowerCase().includes('unauthorized') || error?.status === 401 || errMsg.toLowerCase().includes('token') || errMsg.toLowerCase().includes('session')) {
-        const p = getPuter();
-        if (p) p.auth.signOut();
-        setIsPuterSignedIn(false);
-        setShowOnboarding(true);
-        toast({ title: "Session Expired", description: "Please connect your Puter account again." });
+    } catch (err: unknown) {
+      if (controller.signal.aborted) return;
+      const message = err instanceof Error ? err.message : typeof err === "string" ? err : "";
+      setMessages((prev) => (prev.at(-1)?.role === "assistant" && !prev.at(-1)?.content ? prev.slice(0, -1) : prev));
+      const status = (err as { status?: number } | null)?.status;
+      if (status === 401 || /unauthori[sz]ed|token|session/i.test(message)) {
+        getPuter()?.auth.signOut();
+        setSignedIn(false);
+        toast("Your Puter session ended. Connect again to keep asking.");
+      } else {
+        setError(/network|fetch|offline/i.test(message)
+          ? "Couldn't reach Puter. Check your connection and try again."
+          : "Puter didn't send a reply. Try again in a moment.");
       }
     } finally {
-      if (abortControllerRef.current === abortController) {
-        abortControllerRef.current = null;
+      if (abortRef.current === controller) {
+        abortRef.current = null;
         setIsLoading(false);
         setToolStatus(null);
       }
     }
   };
 
+  /** Ask the last question again, replacing its answer. */
+  const retry = useCallback(() => {
+    const index = messages.map((m) => m.role).lastIndexOf("user");
+    if (index < 0) return;
+    void send(messages[index].content, messages.slice(0, index), null);
+  }, [messages]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const newChat = () => {
+    if (isLoading) stop();
+    const previous = messages;
+    setMessages([]);
+    setError(null);
+    sessionStorage.removeItem(HISTORY_KEY);
+    if (previous.length) toast("Started a new chat", { action: { label: "Undo", onClick: () => setMessages(previous) } });
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  };
+
   if (!mounted) return null;
 
+  const hasConversation = messages.length > 0;
+  const lastAssistant = messages.map((m) => m.role).lastIndexOf("assistant");
+
   return (
-    <TooltipProvider>
-      <div className={cn(
-        "relative w-full flex-1 min-h-0 flex flex-col overflow-hidden bg-background",
-        showOnboarding && "items-center justify-center p-4"
-      )}>
-        {/* Floating Follow-up Button */}
-        {selectionPopup && (
-          <div
-            className="absolute z-[100] animate-in fade-in zoom-in-95 duration-200 pointer-events-none"
-            style={{
-              left: `${selectionPopup.x}px`,
-              top: `${selectionPopup.y - 48}px`,
-              transform: 'translateX(-50%)'
-            }}
-          >
-            <div className="relative pointer-events-auto">
-              <Button
-                size="sm"
-                variant="hero"
-                className="rounded-full shadow-2xl flex items-center gap-2 h-9 px-4 bg-primary/95 backdrop-blur-md border border-white/10"
-                onClick={() => {
-                  setQuotedText(selectionPopup.text);
-                  setSelectionPopup(null);
-                  window.getSelection()?.removeAllRanges();
-                }}
-              >
-                <Quote className="w-3.5 h-3.5" />
-                <span className="text-[11px] font-bold">Ask about this</span>
-              </Button>
-              {/* Caret/Arrow pointing down */}
-              <div
-                className="absolute left-1/2 -bottom-1 -translate-x-1/2 w-2 h-2 bg-primary/95 rotate-45 border-r border-b border-white/10"
-              />
-            </div>
-          </div>
-        )}
-
-        {showOnboarding ? (
-          /* Minimalist Auth Gate */
-          <div className="max-w-sm max-h-full w-full mx-auto text-center space-y-8 overflow-y-auto animate-fade-in-up relative px-6">
-            <div className="absolute -inset-20 bg-primary/5 rounded-full blur-[100px] opacity-20 pointer-events-none" />
-
-            <div className="flex items-center justify-center mx-auto mb-4 opacity-80">
-              <Image
-                src="/quran-logo.svg"
-                alt="TilawaNow Logo"
-                width={48}
-                height={48}
-                className="text-primary brightness-0 dark:brightness-125 dark:grayscale"
-              />
-            </div>
-
-            <div className="mb-8">
-              <h3 className="text-2xl font-bold text-foreground tracking-tight">AI Companion</h3>
-            </div>
-
-            <div className="pt-2">
-              <Button
-                onClick={handlePuterSignIn}
-                size="lg"
-                variant="hero"
-                className="w-full rounded-xl text-sm font-bold h-12 shadow-lg shadow-primary/10 hover:scale-[1.01] transition-all mb-4"
-              >
-                Connect & Continue
-              </Button>
-              <p className="text-[9px] text-muted-foreground/40 uppercase tracking-[0.2em] font-medium">
-                Powered by Puter
-              </p>
-            </div>
-          </div>
-        ) : (
-          /* Unlocked State - Full AI Interface */
-          <div className="w-full flex-1 flex flex-col min-h-0 relative">
-            {/* Chat Timeline */}
-            <div className="ai-scroll hidden lg:flex absolute right-2 xl:right-10 top-1/2 -translate-y-1/2 max-h-[60%] overflow-y-auto overscroll-contain flex-col items-center gap-2 z-30 p-1 py-2">
-              {timelineNodes.map((node, i) => (
-                <Tooltip key={i} delayDuration={50}>
-                  <TooltipTrigger asChild>
-                    <button
-                      onClick={() => {
-                        const el = document.getElementById(`message-${node.originalIndex}`);
-                        const list = messageListRef.current;
-                        if (!list || !el) return;
-                        keepLatestVisible.current = false;
-                        const offset = el.getBoundingClientRect().top - list.getBoundingClientRect().top;
-                        list.scrollTo({ top: list.scrollTop + offset - (list.clientHeight - el.offsetHeight) / 2, behavior: "smooth" });
-                      }}
-                      aria-label={`Jump to prompt ${i + 1}`}
-                      className="w-6 h-6 shrink-0 rounded-full hover:bg-primary/10 flex items-center justify-center transition-all hover:scale-110 active:scale-90 group"
-                    >
-                      <span className="text-primary text-[10px] font-bold opacity-40 group-hover:opacity-100 transition-opacity">—</span>
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent side="left" className="bg-popover/90 backdrop-blur-md border-primary/20 max-w-[200px]">
-                    <p className="text-xs line-clamp-2">{typeof (node as any).content === 'string' ? (node as any).content : JSON.stringify((node as any).content)}</p>
-                  </TooltipContent>
-                </Tooltip>
-              ))}
-            </div>
-            {/* Top Header */}
-            <div className={cn(
-              "relative shrink-0 z-40 bg-background pt-3 pb-2 md:pt-5 md:pb-3 px-6 md:px-12 lg:px-24 xl:px-48"
-            )}>
-              <div className="flex items-center justify-between pointer-events-auto">
-                <div className="flex-1 flex justify-start">
-                  {messages.length > 0 && (
-                    dontShowNewChatConfirm ? (
-                      <TooltipProvider>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              disabled={isLoading}
-                              aria-label="Start New Chat"
-                              onClick={() => {
-                                sessionStorage.removeItem("tilawanow_chat_history");
-                                setMessages([]);
-                              }}
-                              className="h-8 w-8 md:h-10 md:w-10 rounded-full hover:bg-primary/10 hover:text-primary text-muted-foreground transition-all"
-                            >
-                              <MessageSquarePlus className="w-4 h-4 md:w-5 md:h-5" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent side="bottom" className="text-xs">
-                            Start New Chat
-                          </TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
-                    ) : (
-                      <AlertDialog>
-                        <TooltipProvider>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <AlertDialogTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  disabled={isLoading}
-                              aria-label="Start New Chat"
-                                  className="h-8 w-8 md:h-10 md:w-10 rounded-full hover:bg-primary/10 hover:text-primary text-muted-foreground transition-all"
-                                >
-                                  <MessageSquarePlus className="w-4 h-4 md:w-5 md:h-5" />
-                                </Button>
-                              </AlertDialogTrigger>
-                            </TooltipTrigger>
-                            <TooltipContent side="bottom" className="text-xs">
-                              Start New Chat
-                            </TooltipContent>
-                          </Tooltip>
-                        </TooltipProvider>
-
-                        <AlertDialogContent className="max-w-[90vw] md:max-w-sm rounded-2xl glass-card border-white/10 p-6 pointer-events-auto">
-                          <AlertDialogHeader>
-                            <AlertDialogTitle className="text-base md:text-lg font-bold text-foreground">
-                              Start a new chat?
-                            </AlertDialogTitle>
-                            <AlertDialogDescription className="text-xs text-muted-foreground leading-relaxed mt-1">
-                              Clear history to speed up responses and save AI credits. (Past chats aren't saved on this device).
-                            </AlertDialogDescription>
-                            <div className="flex items-center gap-2 mt-3 pt-2 border-t border-border/20">
-                              <Checkbox
-                                id="dont-show-new-chat"
-                                checked={rememberNewChatChoice}
-                                onCheckedChange={(checked) => setRememberNewChatChoice(!!checked)}
-                              />
-                              <label
-                                htmlFor="dont-show-new-chat"
-                                className="text-xs text-muted-foreground cursor-pointer select-none"
-                              >
-                                Don't show this again
-                              </label>
-                            </div>
-                          </AlertDialogHeader>
-                          <AlertDialogFooter className="flex-row justify-end gap-2 mt-5">
-                            <AlertDialogCancel className="rounded-xl text-xs font-semibold h-9 px-4 mt-0 bg-secondary/50 border-white/10 hover:bg-secondary">
-                              Cancel
-                            </AlertDialogCancel>
-                            <AlertDialogAction
-                              onClick={() => {
-                                if (rememberNewChatChoice) {
-                                  localStorage.setItem("dontShowNewChatConfirm", "true");
-                                  setDontShowNewChatConfirm(true);
-                                }
-                                sessionStorage.removeItem("tilawanow_chat_history");
-                                setMessages([]);
-                              }}
-                              className="rounded-xl text-xs font-semibold h-9 px-4 bg-primary text-primary-foreground hover:bg-primary/90"
-                            >
-                              Start New
-                            </AlertDialogAction>
-                          </AlertDialogFooter>
-                        </AlertDialogContent>
-                      </AlertDialog>
-                    )
-                  )}
-                </div>
-                <h1 className="text-lg md:text-2xl font-bold text-foreground tracking-tight text-center">TilawaNow AI</h1>
-                <div className="flex-1 flex justify-end">
-                  <AlertDialog>
-                    <TooltipProvider>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <AlertDialogTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              aria-label="Disconnect AI Connection"
-                              className="h-8 w-8 md:h-10 md:w-10 rounded-full hover:bg-destructive/10 hover:text-destructive text-muted-foreground transition-all"
-                            >
-                              <LogOut className="w-4 h-4 md:w-5 md:h-5" />
-                            </Button>
-                          </AlertDialogTrigger>
-                        </TooltipTrigger>
-                        <TooltipContent side="bottom" className="text-xs">
-                          Disconnect AI Connection
-                        </TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
-
-                    <AlertDialogContent className="max-w-[90vw] md:max-w-sm rounded-2xl glass-card border-white/10 p-6 pointer-events-auto">
-                      <AlertDialogHeader>
-                        <AlertDialogTitle className="text-base md:text-lg font-bold text-foreground">
-                          Disconnect AI?
-                        </AlertDialogTitle>
-                        <AlertDialogDescription className="text-xs text-muted-foreground leading-relaxed mt-1">
-                          Are you sure you want to disconnect? You will need to sign in again to use the AI companion.
-                        </AlertDialogDescription>
-                      </AlertDialogHeader>
-                      <AlertDialogFooter className="flex-row justify-end gap-2 mt-5">
-                        <AlertDialogCancel className="rounded-xl text-xs font-semibold h-9 px-4 mt-0 bg-secondary/50 border-white/10 hover:bg-secondary">
-                          Cancel
-                        </AlertDialogCancel>
-                        <AlertDialogAction
-                          onClick={() => {
-                            getPuter()?.auth.signOut();
-                            setIsPuterSignedIn(false);
-                            setShowOnboarding(true);
-                            toast({ title: "Connection Reset", description: "You have disconnected from Puter AI." });
-                          }}
-                          className="rounded-xl text-xs font-semibold h-9 px-4 bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                        >
-                          Disconnect
-                        </AlertDialogAction>
-                      </AlertDialogFooter>
-                    </AlertDialogContent>
-                  </AlertDialog>
-                </div>
-              </div>
-            </div>
-
-            <div className="relative w-full min-w-0 flex-1 flex flex-col min-h-0 lg:px-12">
-              {/* Empty State — shown before first message */}
-              {messages.length === 0 && !isLoading && (
-                <div className="flex-1 flex flex-col items-center justify-center p-4 select-none animate-in fade-in duration-700 min-h-0 overflow-hidden">
-                  <div className="flex flex-col items-center gap-5">
-                    <Image
-                      src="/quransite_white_small.png"
-                      alt="TilawaNow"
-                      width={64}
-                      height={64}
-                      className="opacity-90 shrink-0"
-                    />
-                    <div className="text-center">
-                      <h2 className="text-2xl md:text-3xl font-bold leading-snug text-foreground">
-                        What's on your mind?
-                      </h2>
-                      <p className="text-sm text-muted-foreground mt-2">
-                        Ask about any verse, Surah, or Islamic concept.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Message History — only render when there's content */}
-              {(messages.length > 0 || isLoading) && (
-                <div
-                  ref={messageListRef}
-                  aria-label="Conversation"
-                  role="region"
-                  tabIndex={0}
-                  className="ai-scroll flex-1 min-h-0 w-full overflow-y-auto overscroll-contain touch-pan-y"
-                  style={{ WebkitOverflowScrolling: 'touch', overflowAnchor: 'none' }}
-                  onScroll={handleScroll}
-                >
-                  
-                  <ChatMessageList
-                    messages={messages}
-                    isLoading={isLoading}
-                    executeNavigation={executeNavigation}
-                    toast={toast}
-                    toolStatus={toolStatus}
-                  />
-                  
-                </div>
-              )}
-              {hasConversation && showJump && (
-                <Button size="sm" variant="secondary" className="absolute bottom-2 self-center rounded-full border border-border shadow-md" onClick={() => {
-                  const list = messageListRef.current;
-                  if (!list) return;
-                  keepLatestVisible.current = true;
-                  list.scrollTop = list.scrollHeight;
-                  lastPinnedScrollTop.current = list.scrollTop;
-                  setShowJump(false);
-                }}>
-                  <ArrowDown className="size-4" /> Latest reply
+    <div className="relative flex min-h-0 w-full flex-1 flex-col bg-background">
+      {!signedIn ? (
+        <ConnectScreen ready={puterReady} connecting={connecting} failed={connectFailed} onConnect={connect} suggestions={suggestions} />
+      ) : (
+        <>
+          <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border px-4 md:px-6">
+            <h1 className="flex items-center gap-2 font-semibold text-foreground"><Sparkles className="h-4 w-4" /> Ask AI</h1>
+            <div className="flex items-center gap-1">
+              {hasConversation && (
+                <Button variant="ghost" size="sm" className="gap-2 rounded-full" onClick={newChat} aria-label="New chat">
+                  <SquarePen className="h-4 w-4" /><span className="hidden sm:inline">New chat</span>
                 </Button>
               )}
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon" className="rounded-full" aria-label="More options"><MoreHorizontal className="h-5 w-5" /></Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  <DropdownMenuLabel className="font-normal text-muted-foreground">Connected to Puter</DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem className="gap-3" onSelect={disconnect}><LogOut className="h-4 w-4" /> Disconnect</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
+          </header>
 
-            {/* The composer takes up its own space below the transcript. */}
-            <div className={cn(
-              "relative shrink-0 z-10 w-full px-4 pt-1 pb-3 md:pb-6",
-              messages.length > 0 ? "bg-gradient-to-t from-background via-background/95 to-transparent" : "bg-transparent"
-            )}>
-              <div className="max-w-3xl mx-auto space-y-2 md:space-y-3">
-
-                {/* Quoted Context Preview */}
-                {quotedText && (
-                  <div className="flex items-center gap-3 bg-secondary/50 backdrop-blur-xl border border-primary/20 rounded-xl p-2 px-4 animate-in slide-in-from-bottom-2 duration-300 group/quote shadow-2xl">
-                    <div className="w-0.5 h-6 bg-primary rounded-full" />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm text-foreground/80 italic truncate leading-relaxed">"{quotedText}"</p>
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            {hasConversation ? (
+              <div ref={listRef} role="log" aria-label="Conversation" aria-live="polite" aria-busy={isLoading}
+                onScroll={onListScroll} className="ai-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ overflowAnchor: "none" }}>
+                <div className="mx-auto max-w-3xl space-y-8 px-4 pb-6 pt-6 md:px-6 md:pt-8">
+                  {messages.map((message, index) => {
+                    const isLast = index === messages.length - 1;
+                    if (message.role === "assistant" && !message.content && isLoading && isLast) {
+                      return (
+                        <p key={index} role="status" className="ai-shimmer text-sm font-medium">
+                          {(toolStatus ?? "Thinking").replace(/\.+$/, "")}
+                        </p>
+                      );
+                    }
+                    if (message.role === "assistant" && !message.content) return null;
+                    return (
+                      <div key={index} className={cn(index === lastAssistant && "is-last")}>
+                        <MessageItem message={message} streaming={isLoading && isLast}
+                          canRetry={index === lastAssistant && !isLoading}
+                          onRetry={retry} onNavigate={navigateTo} />
+                      </div>
+                    );
+                  })}
+                  {error && (
+                    <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-sm">
+                      <span className="text-foreground">{error}</span>
+                      <Button size="sm" variant="secondary" className="gap-1.5 rounded-full" onClick={retry}><RotateCcw className="h-4 w-4" /> Try again</Button>
                     </div>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => setQuotedText(null)}
-                      className="h-7 w-7 rounded-full hover:bg-destructive/10 hover:text-destructive text-muted-foreground transition-all"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </Button>
-                  </div>
-                )}
-
-                {chatMode === "Research" && (
-                  <div className="flex items-center justify-center gap-2 animate-in slide-in-from-bottom-2 duration-300">
-                    <TooltipProvider>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <div className="flex items-center gap-2 px-4 py-1.5 rounded-full bg-secondary/50 border border-border/40 text-[10px] text-muted-foreground font-bold uppercase tracking-widest cursor-help">
-                            <Info className="w-3 h-3 text-muted-foreground" />
-                            Research Mode: Ext. Sources Allowed
-                          </div>
-                        </TooltipTrigger>
-                        <TooltipContent side="top" className="max-w-xs text-xs p-3">
-                          Uses online search for comparative scholarly opinions. Higher AI credit usage. May include unverified modern opinions.
-                        </TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
-                  </div>
-                )}
-
-                {/* Input Bar */}
-                <div className={cn(
-                  "relative glass-card rounded-[1.5rem] md:rounded-[1.75rem] p-2 md:p-3 shadow-2xl backdrop-blur-3xl transition-all flex flex-row flex-wrap items-end gap-2",
-                  messages.length === 0 && !isLoading
-                    ? "bg-secondary border border-border focus-within:border-primary/50"
-                    : "bg-secondary/95 border border-border/40 focus-within:border-primary/40"
-                )}>
-                  {/* Left: Mode Selector Dropdown */}
-                  <div className={cn(isMultiline ? "order-2" : "order-1")}>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label="Select AI Chat Mode"
-                          className={cn(
-                            "flex items-center justify-center rounded-full md:rounded-xl hover:bg-primary/10 text-muted-foreground hover:text-primary transition-all bg-transparent border-0 border-none shadow-none shrink-0",
-                            isMultiline ? "h-8 w-8 md:h-9 md:w-auto md:px-3 md:gap-1.5" : "h-9 w-9 md:h-10 md:w-auto md:px-3 md:gap-1.5"
-                          )}
-                        >
-                          <ChevronDown className={cn("text-primary", isMultiline ? "w-3.5 h-3.5" : "w-4 h-4 md:w-3.5 md:h-3.5")} />
-                          <span className={cn("hidden md:inline text-xs font-bold uppercase tracking-wider", isMultiline && "text-[11px]")}>{chatMode}</span>
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="start" className="w-48 p-1 glass-card border-primary/20 rounded-2xl mb-2">
-                        <DropdownMenuItem
-                          onClick={() => setChatMode("Quick")}
-                          className={cn(
-                            "flex flex-col items-start p-3 rounded-xl cursor-pointer transition-colors",
-                            chatMode === "Quick" ? "bg-primary/10 text-primary" : "hover:bg-primary/5"
-                          )}
-                        >
-                          <span className="text-xs font-bold">Quick Mode</span>
-                          <span className="text-[10px] opacity-60">Fast, direct answers</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={() => setChatMode("Research")}
-                          className={cn(
-                            "flex flex-col items-start p-3 rounded-xl cursor-pointer transition-colors",
-                            chatMode === "Research" ? "bg-primary/10 text-primary" : "hover:bg-primary/5"
-                          )}
-                        >
-                          <span className="text-xs font-bold">Research Mode</span>
-                          <span className="text-[10px] opacity-60">Includes web fallbacks</span>
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-
-                  {/* Middle: Native Auto-expanding Textarea via CSS Grid */}
-                  <div className={cn(
-                    "relative grid transition-all",
-                    isMultiline ? "order-1 w-full mb-1" : "order-2 min-w-0 flex-1 items-center"
-                  )}>
-                    {/* Invisible ghost element that grows natively with text wrap */}
-                    <div
-                      className="col-start-1 row-start-1 invisible whitespace-pre-wrap break-words min-h-[36px] max-h-[min(160px,24dvh)] w-full py-1.5 px-1 md:py-2 text-base leading-relaxed"
-                      aria-hidden="true"
-                    >
-                      {input + ' '}
-                    </div>
-                    {/* Actual textarea strictly follows grid cell height */}
-                    <Textarea
-                      ref={textareaRef}
-                      aria-label="Ask the Quran assistant"
-                      placeholder={currentContext.verseKey ? `Ask about Verse ${currentContext.verseKey}...` : "Ask about..."}
-                      value={input}
-                      rows={1}
-                      disabled={isLoading}
-                      onChange={(e) => setInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                          e.preventDefault();
-                          handleSend();
-                        }
-                      }}
-                      className="col-start-1 row-start-1 h-full min-h-[36px] max-h-[min(160px,24dvh)] w-full bg-transparent border-0 border-none shadow-none ring-0 ring-offset-0 focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:outline-none focus:outline-none resize-none py-1.5 px-1 md:py-2 text-base text-foreground font-medium placeholder:text-muted-foreground disabled:opacity-50 leading-relaxed scrollbar-hide overflow-y-auto touch-pan-y overscroll-none will-change-[height]"
-                    />
-                  </div>
-
-                  {/* Spacer for multiline layout to push send button right */}
-                  {isMultiline && <div className="order-3 flex-1" />}
-
-                  {/* Right: Send / Stop Button */}
-                  {isLoading ? (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label="Stop Generating"
-                      onClick={() => {
-                        abortControllerRef.current?.abort();
-                        abortControllerRef.current = null;
-                        setMessages(prev => prev.at(-1)?.role === "assistant" && !prev.at(-1)?.content ? prev.slice(0, -1) : prev);
-                        setIsLoading(false);
-                      }}
-                      className={cn(
-                        "rounded-full hover:bg-primary/10 hover:text-primary transition-all shrink-0",
-                        isMultiline ? "order-4 h-8 w-8 md:h-9 md:w-9" : "order-3 h-9 w-9 md:h-10 md:w-10 md:mb-0.5"
-                      )}
-                    >
-                      <Square className="w-4 h-4 md:w-5 md:h-5 text-primary fill-primary" />
-                    </Button>
-                  ) : (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label="Send Message"
-                      onClick={() => handleSend()}
-                      disabled={!input.trim()}
-                      className={cn(
-                        "rounded-full hover:bg-primary/10 hover:text-primary transition-all shrink-0",
-                        isMultiline ? "order-4 h-8 w-8 md:h-9 md:w-9" : "order-3 h-9 w-9 md:h-10 md:w-10 md:mb-0.5"
-                      )}
-                    >
-                      <Send className="w-4 h-4 md:w-5 md:h-5 text-primary" />
-                    </Button>
                   )}
                 </div>
               </div>
-            </div>
-          </div>
-        )}
-      </div>
-    </TooltipProvider>
-  );
-};
+            ) : (
+              <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-4 py-8">
+                <div className="w-full max-w-2xl">
+                  <h2 className="text-center text-2xl font-semibold tracking-tight text-foreground md:text-3xl">What would you like to understand?</h2>
+                  <p className="mt-2 text-center text-sm text-muted-foreground">Ask about a verse, a surah, or a theme in the Qur&rsquo;an.</p>
+                  <div className="mt-8 grid gap-2 sm:grid-cols-2">
+                    {suggestions.map((s) => (
+                      <button key={s} type="button" onClick={() => send(s)}
+                        className="rounded-2xl border border-border px-4 py-3 text-left text-sm text-foreground/85 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        {s}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
 
-export default AIAssistance;
+            {hasConversation && showJump && (
+              <Button size="sm" variant="secondary" className="absolute bottom-3 left-1/2 -translate-x-1/2 gap-1.5 rounded-full border border-border shadow-md"
+                onClick={() => {
+                  const list = listRef.current;
+                  if (!list) return;
+                  keepLatestVisible.current = true;
+                  list.scrollTo({ top: list.scrollHeight, behavior: "smooth" });
+                  setShowJump(false);
+                }}>
+                <ArrowDown className="h-4 w-4" /> Latest
+              </Button>
+            )}
+          </div>
+
+          <div className="shrink-0 px-3 pb-3 pt-2 md:px-6 md:pb-5">
+            <form className="mx-auto max-w-3xl" onSubmit={(e) => { e.preventDefault(); void send(input); }}>
+              <div className="rounded-[1.75rem] border border-border bg-card p-2 shadow-sm transition-colors focus-within:border-foreground/30">
+                {quotedText && (
+                  <div className="mx-1 mb-1 mt-1 flex items-start gap-2 rounded-2xl bg-muted px-3 py-2">
+                    <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                    <p className="line-clamp-2 flex-1 text-sm text-muted-foreground">{quotedText}</p>
+                    <button type="button" aria-label="Remove quote" onClick={() => setQuotedText(null)} className="rounded-full p-0.5 text-muted-foreground hover:text-foreground"><X className="h-4 w-4" /></button>
+                  </div>
+                )}
+                {/* The hidden copy grows with the text, so the box resizes without measuring. */}
+                <div className="grid px-2">
+                  <div aria-hidden className="invisible col-start-1 row-start-1 max-h-[min(200px,30dvh)] min-h-[44px] whitespace-pre-wrap break-words py-2.5 text-base leading-relaxed">{input + " "}</div>
+                  <textarea ref={textareaRef} rows={1} value={input} aria-label="Ask a question"
+                    placeholder={verseKey ? `Ask about ${verseKey}, or anything else` : "Ask about the Qur’an"}
+                    onChange={(e) => setInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(input); }
+                    }}
+                    className="col-start-1 row-start-1 max-h-[min(200px,30dvh)] min-h-[44px] w-full resize-none overflow-y-auto bg-transparent py-2.5 text-base leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-none" />
+                </div>
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <div role="radiogroup" aria-label="Answer style" className="inline-flex rounded-full bg-muted p-0.5">
+                    {MODES.map((m) => (
+                      <button key={m.value} type="button" role="radio" aria-checked={chatMode === m.value} title={m.hint}
+                        onClick={() => setChatMode(m.value)}
+                        className={cn("rounded-full px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          chatMode === m.value ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                  {isLoading ? (
+                    <Button type="button" size="icon" className="h-9 w-9 rounded-full" aria-label="Stop" onClick={stop}><Square className="h-3.5 w-3.5 fill-current" /></Button>
+                  ) : (
+                    <Button type="submit" size="icon" className="h-9 w-9 rounded-full" aria-label="Send" disabled={!input.trim()}><ArrowUp className="h-5 w-5" /></Button>
+                  )}
+                </div>
+              </div>
+              <p className="mt-2 text-center text-xs text-muted-foreground">
+                {chatMode === "Research" ? "Research gives longer answers and uses more of your Puter allowance. " : ""}
+                AI can be wrong. Check anything important with a scholar.
+              </p>
+            </form>
+          </div>
+        </>
+      )}
+
+      {selectionPopup && (
+        <button type="button" style={{ left: selectionPopup.x, top: selectionPopup.y - 44 }}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => { setQuotedText(selectionPopup.text); setSelectionPopup(null); window.getSelection()?.removeAllRanges(); textareaRef.current?.focus(); }}
+          className="fixed z-50 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-foreground px-3.5 py-2 text-xs font-medium text-background shadow-lg">
+          <Quote className="h-3.5 w-3.5" /> Ask about this
+        </button>
+      )}
+    </div>
+  );
+}

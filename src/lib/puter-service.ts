@@ -1,32 +1,31 @@
-// Use a safe import strategy for Puter.js which is browser-only
+// Puter.js is browser-only, so it's loaded on the client, once, on demand.
 let puterInstance: any = null;
+let loading: Promise<any> | null = null;
 
-if (typeof window !== "undefined") {
-    // Only import on the client
-    import('@heyputer/puter.js').then(module => {
+/** Loads the Puter SDK (once) and resolves with it. */
+export function loadPuter(): Promise<any> {
+    if (typeof window === "undefined") return Promise.resolve(null);
+    if (puterInstance) return Promise.resolve(puterInstance);
+    loading ??= import("@heyputer/puter.js").then((module) => {
         puterInstance = module.default;
+        return puterInstance;
+    }).catch((error) => {
+        loading = null; // let a later call try again
+        throw error;
     });
+    return loading;
 }
 
-/**
- * Ensures the Puter SDK is initialized and available.
- * In a Next.js environment, this should only be called on the client.
- */
+if (typeof window !== "undefined") void loadPuter().catch(() => { /* retried when needed */ });
+
+/** The Puter SDK if it has loaded, otherwise null. */
 export const getPuter = () => {
     if (typeof window === "undefined") return null;
     return puterInstance;
 };
 
-/**
- * Helper to check if the SDK has loaded.
- */
-export const isPuterLoaded = () => {
-    return puterInstance !== null;
-};
+export const isPuterLoaded = () => puterInstance !== null;
 
-/**
- * Helper to ensure the user is signed in to Puter.
- */
 export const isPuterSignedIn = () => {
     if (typeof window === "undefined" || !puterInstance) return false;
     return puterInstance.auth.isSignedIn();

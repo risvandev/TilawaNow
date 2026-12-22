@@ -13,6 +13,12 @@ test("assistant navigation accepts supported internal routes only", () => {
   assert.equal(getAssistantPath(" /READ | Read Quran"), "/read");
   assert.equal(getAssistantPath("https://example.com/read"), null);
   assert.equal(getAssistantPath("//example.com/read"), null);
+  assert.equal(getAssistantPath("/read/18 | Read Al-Kahf"), "/read/18");
+  assert.equal(getAssistantPath("/explained/018"), "/explained/18");
+  assert.equal(getAssistantPath("/read/0"), null);
+  assert.equal(getAssistantPath("/read/115"), null);
+  assert.equal(getAssistantPath("/read/18/../../x"), null);
+  assert.equal(getAssistantPath("/read/18?x=1"), null);
 });
 
 test("malformed or oversized JSON is rejected before validation", async () => {

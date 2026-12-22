@@ -678,6 +678,21 @@
     transform: scale(1.1);
   }
 
+  /* "Thinking" and tool status while a reply is prepared. */
+  .ai-shimmer {
+    width: fit-content;
+    color: transparent;
+    background: linear-gradient(90deg, hsl(var(--muted-foreground)) 0%, hsl(var(--muted-foreground)) 40%, hsl(var(--foreground)) 50%, hsl(var(--muted-foreground)) 60%, hsl(var(--muted-foreground)) 100%);
+    background-size: 250% 100%;
+    background-clip: text;
+    -webkit-background-clip: text;
+    animation: ai-shimmer 1.6s linear infinite;
+  }
+  @keyframes ai-shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+  @media (prefers-reduced-motion: reduce) {
+    .ai-shimmer { animation: none; color: hsl(var(--muted-foreground)); background: none; }
+  }
+
   /* Premium Markdown Rendering Styling (Gemini/ChatGPT Style) */
   .markdown-content {
     @apply leading-relaxed text-foreground/90;
