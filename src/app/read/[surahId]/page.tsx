@@ -12,6 +12,7 @@ import {
   ChevronRight,
   Info,
   Languages,
+  MonitorPlay,
   Minus,
   MoreVertical,
   Pause,
@@ -38,6 +39,7 @@ import { VerseTafsirModal } from "@/components/VerseTafsirModal";
 import { SurahCover } from "@/components/listen/SurahCover";
 import { WordTooltip, playWordAudio } from "@/components/reader/QuranWord";
 import { VerseItem, plainTranslation, type VerseActions } from "@/components/reader/VerseItem";
+import { WatchView } from "@/components/reader/WatchView";
 import { useAudioPlayer } from "@/contexts/AudioPlayerContext";
 import { useAICompanion } from "@/contexts/AICompanionContext";
 import { useBookmarks } from "@/contexts/BookmarksContext";
@@ -50,7 +52,7 @@ import { getTranslationsByLanguage, type Verse } from "@/lib/quran-api";
 import { shareLink } from "@/lib/share";
 import { cn } from "@/lib/utils";
 
-type Mode = "verses" | "mushaf";
+type Mode = "verses" | "mushaf" | "watch";
 type LoopMode = "NONE" | "AYAH" | "SURAH";
 type AudioInfo = { url: string; segments?: unknown };
 
@@ -87,8 +89,14 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
 
   const modeParam = searchParams.get("mode");
   const [savedMode] = useState(() => readPref("readerMode", "verses"));
-  const mode: Mode = modeParam === "reading" || modeParam === "mushaf" ? "mushaf" : modeParam === "translation" || modeParam === "verses" ? "verses" : savedMode === "mushaf" ? "mushaf" : "verses";
+  const mode: Mode = modeParam === "reading" || modeParam === "mushaf" ? "mushaf"
+    : modeParam === "watch" ? "watch"
+    : modeParam === "translation" || modeParam === "verses" ? "verses"
+    : savedMode === "mushaf" || savedMode === "watch" ? savedMode : "verses";
   const isMushaf = mode === "mushaf";
+  const isWatch = mode === "watch";
+  // The verse the Watch view shows before this surah is playing.
+  const [watchKey, setWatchKey] = useState<string | null>(null);
   const ayahParam = searchParams.get("verse") || searchParams.get("ayah");
   const playParam = searchParams.get("play");
 
@@ -258,6 +266,7 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
   const scrollToVerse = useCallback((verseKey: string, behavior: "auto" | "smooth" = "auto") => {
     const index = verses.findIndex((v) => v.verse_key === verseKey);
     if (index < 0) return;
+    if (isWatch) { setWatchKey(verseKey); return; }
     programmaticScrollRef.current = true;
     if (isMushaf) {
       const page = pageOf(verses[index]);
@@ -282,7 +291,7 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
       setTimeout(() => settle(2), behavior === "smooth" ? 700 : 120);
     }
     setTimeout(() => { programmaticScrollRef.current = false; }, behavior === "smooth" ? 1300 : 800);
-  }, [verses, isMushaf]);
+  }, [verses, isMushaf, isWatch]);
 
   // Pause following the recitation while the reader scrolls by hand.
   useEffect(() => {
@@ -412,6 +421,9 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
   const hasAudio = audios.size > 0;
   const showBismillah = surah.id !== 1 && surah.id !== 9;
   const scale = TEXT_SIZES[textSize];
+  // In Watch, choosing a verse while this surah plays moves the recitation there.
+  const goToVerse = (verseKey: string) => (isWatch && isThisSurah ? playFrom(verseKey) : scrollToVerse(verseKey));
+  const modeQuery = mode === "verses" ? "" : `?mode=${mode}`;
 
   const changeTextSize = (delta: number) => {
     const next = Math.min(TEXT_SIZES.length - 1, Math.max(0, textSize + delta));
@@ -434,7 +446,7 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
           </p>
 
           <div role="tablist" aria-label="View" className="mx-auto flex shrink-0 rounded-full bg-muted p-1 lg:mx-0 lg:ml-auto">
-            {([["verses", "Verse by verse", Rows3], ["mushaf", "Mushaf", BookOpen]] as const).map(([value, label, Icon]) => (
+            {([["verses", "Verse by verse", "Verses", Rows3], ["mushaf", "Mushaf", "Mushaf", BookOpen], ["watch", "Watch", "Watch", MonitorPlay]] as const).map(([value, label, short, Icon]) => (
               <button
                 key={value}
                 type="button"
@@ -442,11 +454,11 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
                 aria-selected={mode === value}
                 onClick={() => mode !== value && setMode(value)}
                 className={cn(
-                  "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+                  "inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring sm:px-3",
                   mode === value ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
                 )}
               >
-                <Icon className="h-4 w-4" aria-hidden />{label}
+                <Icon className="hidden h-4 w-4 sm:block" aria-hidden /><span className="sm:hidden">{short}</span><span className="hidden sm:inline">{label}</span>
               </button>
             ))}
           </div>
@@ -455,7 +467,7 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
             <span className="sr-only">Go to verse</span>
             <select
               value=""
-              onChange={(e) => { if (e.target.value) scrollToVerse(`${surahId}:${e.target.value}`); }}
+              onChange={(e) => { if (e.target.value) goToVerse(`${surahId}:${e.target.value}`); }}
               className="h-9 appearance-none rounded-full bg-muted pl-3 pr-8 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <option value="">Go to verse</option>
@@ -475,7 +487,7 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
               <MoreVertical className="h-5 w-5" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-64">
-              {!isMushaf && (
+              {mode === "verses" && (
                 <>
                   <div className="flex items-center justify-between gap-2 px-2 py-1.5 text-sm">
                     <span>Text size</span>
@@ -485,15 +497,21 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
                       <button type="button" onClick={() => changeTextSize(1)} disabled={textSize === TEXT_SIZES.length - 1} aria-label="Larger text" className="grid h-8 w-8 place-items-center rounded-full bg-muted disabled:opacity-40"><Plus className="h-4 w-4" /></button>
                     </span>
                   </div>
-                  <DropdownMenuCheckboxItem checked={showTranslation} onCheckedChange={(on) => { setShowTranslation(on); savePref("readerShowTranslation", String(on)); }} onSelect={(e) => e.preventDefault()}>
-                    Show translation
-                  </DropdownMenuCheckboxItem>
+                </>
+              )}
+              {!isMushaf && (
+                <DropdownMenuCheckboxItem checked={showTranslation} onCheckedChange={(on) => { setShowTranslation(on); savePref("readerShowTranslation", String(on)); }} onSelect={(e) => e.preventDefault()}>
+                  Show translation
+                </DropdownMenuCheckboxItem>
+              )}
+              {mode === "verses" && (
+                <>
                   <DropdownMenuCheckboxItem checked={showMeaning} onCheckedChange={(on) => { setShowMeaning(on); savePref("readerWordMeanings", String(on)); }} onSelect={(e) => e.preventDefault()}>
                     Word meanings on hover
                   </DropdownMenuCheckboxItem>
-                  <DropdownMenuSeparator />
                 </>
               )}
+              {!isMushaf && <DropdownMenuSeparator />}
               {isMushaf && (
                 <>
                   <DropdownMenuCheckboxItem checked={spread} onCheckedChange={(on) => { setSpread(on); savePref("readerSpread", String(on)); }} onSelect={(e) => e.preventDefault()}>
@@ -519,17 +537,32 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
         </div>
       </div>
 
-      <div className={cn("mx-auto", isMushaf ? "max-w-[1240px]" : "max-w-3xl")}>
-        {/* Surah heading */}
-        <header className="pb-4 pt-8 text-center md:pt-12">
-          <p dir="rtl" lang="ar" aria-hidden className="font-calligraphy text-6xl leading-[1.6] text-foreground md:text-7xl">{surah.name_arabic}</p>
-          <h1 className="mt-3 text-2xl font-bold tracking-tight text-foreground md:text-3xl">{surah.name_simple}</h1>
+      <div className={cn("mx-auto", isMushaf ? "max-w-[1240px]" : isWatch ? "max-w-5xl" : "max-w-3xl")}>
+        {isWatch && (
+          <div className="pt-0 sm:pt-6">
+            <WatchView
+              surah={surah}
+              verses={verses}
+              script={quranScript}
+              showTranslation={showTranslation}
+              hasAudio={hasAudio}
+              selectedKey={watchKey}
+              onSelect={setWatchKey}
+              onPlayFrom={playFrom}
+            />
+          </div>
+        )}
+
+        {/* Surah heading; in Watch it sits under the stage, like a video's title. */}
+        <header className={cn(isWatch ? "pb-2 pt-4 text-left" : "pb-4 pt-8 text-center md:pt-12")}>
+          {!isWatch && <p dir="rtl" lang="ar" aria-hidden className="font-calligraphy text-6xl leading-[1.6] text-foreground md:text-7xl">{surah.name_arabic}</p>}
+          <h1 className={cn("font-bold tracking-tight text-foreground", isWatch ? "text-xl md:text-2xl" : "mt-3 text-2xl md:text-3xl")}>{surah.name_simple}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {surah.translated_name.name}, {surah.verses_count} verses, revealed in {meccan ? "Makkah" : "Madinah"}
             {firstPage ? <>, <span className="whitespace-nowrap">{firstPage === lastPage ? `page ${firstPage}` : `pages ${firstPage}–${lastPage}`}</span></> : null}
           </p>
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-            {hasAudio && (
+          <div className={cn("flex flex-wrap items-center gap-2", isWatch ? "mt-3 justify-start" : "mt-5 justify-center")}>
+            {hasAudio && !isWatch && (
               <button type="button" onClick={onMainPlay} className={cn(pillButton, "bg-foreground text-background")}>
                 {isThisSurah && isPlaying ? <Pause className="h-4 w-4 fill-current" /> : <Play className="h-4 w-4 fill-current" />}{playLabel}
               </button>
@@ -540,7 +573,7 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
               <span className="sr-only">Go to verse</span>
               <select
                 value=""
-                onChange={(e) => { if (e.target.value) scrollToVerse(`${surahId}:${e.target.value}`); }}
+                onChange={(e) => { if (e.target.value) goToVerse(`${surahId}:${e.target.value}`); }}
                 className="h-9 appearance-none rounded-full bg-muted pl-4 pr-8 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <option value="">Go to verse</option>
@@ -551,11 +584,11 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
           </div>
         </header>
 
-        {showBismillah && !isMushaf && (
+        {showBismillah && mode === "verses" && (
           <p dir="rtl" lang="ar" className="py-6 text-center font-arabic text-3xl text-foreground/90 md:text-4xl">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</p>
         )}
 
-        {isMushaf ? (
+        {isWatch ? null : isMushaf ? (
           <div key="mushaf" className="mushaf-book pb-2 pt-4" data-spread={spread && pages.length > 1}>
             <div className="mushaf-pages" dir="rtl">
             {pages.map((page) => (
@@ -610,10 +643,10 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
 
         {/* What's next */}
         <footer className={cn("pt-10", isPlayerVisible ? "pb-44 md:pb-32" : "pb-16")}>
-          <p className="text-center text-sm text-muted-foreground">End of {surah.name_simple}</p>
+          {!isWatch && <p className="text-center text-sm text-muted-foreground">End of {surah.name_simple}</p>}
           {nextSurah && (
             <Link
-              href={`/read/${nextSurah.id}${isMushaf ? "?mode=mushaf" : ""}`}
+              href={`/read/${nextSurah.id}${modeQuery}`}
               className="group mt-5 flex items-center gap-4 rounded-2xl border border-border p-3 outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
             >
               <SurahCover surah={nextSurah} size="sm" className="aspect-video w-32 shrink-0 rounded-xl sm:w-40" />
@@ -629,7 +662,7 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
           )}
           {prevSurah && (
             <p className="mt-4 text-center">
-              <Link href={`/read/${prevSurah.id}${isMushaf ? "?mode=mushaf" : ""}`} className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">
+              <Link href={`/read/${prevSurah.id}${modeQuery}`} className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">
                 <ChevronLeft className="h-4 w-4" />Previous: {prevSurah.name_simple}
               </Link>
             </p>
@@ -637,15 +670,15 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
         </footer>
       </div>
 
-      <ScrollButtons
+      {!isWatch && <ScrollButtons
         className={isPlayerVisible ? "bottom-[160px] md:bottom-28" : "bottom-20 md:bottom-10"}
         onScrollToTop={() => window.scrollTo({ top: 0 })}
         onScrollToBottom={() => (isMushaf
           ? window.scrollTo({ top: document.documentElement.scrollHeight })
           : versesRef.current?.scrollToIndex({ index: verses.length - 1, align: "end" }))}
-      />
+      />}
 
-      {!isMushaf && showMeaning && <WordTooltip />}
+      {mode === "verses" && showMeaning && <WordTooltip />}
 
       <VerseTafsirModal
         isOpen={tafsir.isOpen}
