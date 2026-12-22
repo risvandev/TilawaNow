@@ -237,54 +237,45 @@
 
   /* While a dialog locks the body, ScrollLockSync locks <html> too. (An
      html:has() rule did this, but made every DOM change restyle the page.) */
-  /* Watch view: the verse on a slowly moving background, sized to the stage. */
+  /* Watch view: verses on calm paper, sized to the stage. The colours are
+     the Mushaf's paper (warm dark in dark mode, cream in light mode): low
+     contrast glare, no moving background, nothing behind the text. */
   .watch-stage {
     container-type: size; position: relative; overflow: hidden; isolation: isolate;
-    background: hsl(var(--watch-hue) 28% 7%); color: hsl(40 30% 95%);
+    background:
+      radial-gradient(120% 90% at 50% 45%, hsl(var(--paper)) 55%, hsl(var(--paper-ink) / .05)),
+      hsl(var(--paper));
+    color: hsl(var(--paper-ink));
   }
   .watch-stage:fullscreen { width: 100vw; height: 100vh; aspect-ratio: auto; margin: 0; border-radius: 0; }
-  .watch-bg {
-    position: absolute; inset: -25%; z-index: -1;
-    background:
-      radial-gradient(38% 46% at 28% 32%, hsl(var(--watch-hue) 48% 30% / .6), transparent 70%),
-      radial-gradient(42% 52% at 74% 68%, hsl(calc(var(--watch-hue) + 40) 40% 26% / .5), transparent 70%),
-      radial-gradient(30% 38% at 62% 22%, hsl(calc(var(--watch-hue) - 30) 42% 32% / .35), transparent 70%);
-    animation: watch-drift 36s ease-in-out infinite alternate; animation-play-state: paused;
+  .watch-area {
+    position: absolute; inset: 12cqh 6cqw 15cqh; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
   }
-  .watch-stage[data-playing] .watch-bg { animation-play-state: running; }
-  @keyframes watch-drift {
-    0% { transform: translate3d(-4%, -3%, 0) rotate(0deg) scale(1); }
-    50% { transform: translate3d(3%, 2%, 0) rotate(8deg) scale(1.08); }
-    100% { transform: translate3d(-2%, 4%, 0) rotate(-6deg) scale(1.02); }
-  }
-  .watch-watermark {
-    position: absolute; inset: 0; z-index: -1; display: grid; place-items: center;
-    font-size: min(42cqh, 30cqw); line-height: 1; opacity: .06; white-space: nowrap; pointer-events: none;
-  }
-  .watch-arabic { font-size: calc(var(--watch-fit, 1) * min(6cqw, 9.5cqh)); line-height: 1.85; max-width: 100%; }
-  .watch-arabic .quran-word { pointer-events: none; color: hsl(40 30% 95%); transition: color .25s ease; }
-  .watch-arabic .quran-word[data-highlighted] { color: hsl(var(--watch-hue) 75% 72%); }
-  .watch-bismillah { font-size: min(3.4cqw, 5.4cqh); opacity: .8; }
-  .watch-translation {
-    font-size: calc(var(--watch-tfit, 1) * min(2.2cqw, 3.8cqh)); line-height: 1.55; max-width: 62ch;
-    max-height: 26cqh; overflow: hidden; color: hsl(40 20% 92% / .82); text-wrap: pretty;
-  }
-  /* Long translations scroll with the recitation; fade the edges so it's clear there's more. */
-  .watch-translation[data-long] { -webkit-mask-image: linear-gradient(transparent, #000 10%, #000 85%, transparent); mask-image: linear-gradient(transparent, #000 10%, #000 85%, transparent); padding-block: 1.2cqh; }
-  .watch-in { animation: watch-in .55s cubic-bezier(.2, 0, 0, 1) both; }
-  @keyframes watch-in { from { opacity: 0; transform: translateY(1.5cqh); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
-  .watch-top { background: linear-gradient(hsl(0 0% 0% / .5), transparent); color: #fff; }
-  .watch-bottom { background: linear-gradient(transparent, hsl(0 0% 0% / .6)); }
+  .watch-measure { position: absolute; inset-inline: 0; top: 0; visibility: hidden; pointer-events: none; }
+  .watch-arabic { font-size: min(4.4cqw, 7cqh); line-height: 2.05; text-wrap: balance; }
+  .watch-bismillah { font-size: min(3cqw, 4.6cqh); line-height: 2; opacity: .75; margin-bottom: 1cqh; }
+  .watch-arabic .quran-word { pointer-events: none; color: inherit; transition: color .3s ease; }
+  .watch-arabic .verse-end { color: hsl(var(--paper-frame)); }
+  /* The verse being recited stays clear; the others step back. */
+  .watch-verse { transition: opacity .4s ease; }
+  .watch-stage .watch-verse:not([data-current]) { opacity: .5; }
+  .watch-arabic .quran-word[data-highlighted] { color: hsl(var(--paper-highlight)); }
+  .watch-in { animation: watch-in .6s ease both; }
+  @keyframes watch-in { from { opacity: 0; } to { opacity: 1; } }
+  .watch-top { background: linear-gradient(hsl(var(--paper)), hsl(var(--paper) / 0)); }
+  .watch-bottom { background: linear-gradient(hsl(var(--paper) / 0), hsl(var(--paper)) 70%); }
+  .watch-cover { background: hsl(var(--paper) / .55); }
   .watch-chrome { transition: opacity .3s ease; }
   .watch-stage[data-idle] { cursor: none; }
   .watch-stage[data-idle] .watch-chrome { opacity: 0; pointer-events: none; }
   @media (max-width: 639px) {
-    .watch-arabic { font-size: calc(var(--watch-fit, 1) * min(8cqw, 7.5cqh)); }
-    .watch-translation { font-size: calc(var(--watch-tfit, 1) * min(4cqw, 3.6cqh)); max-height: 30cqh; }
-    .watch-bismillah { font-size: min(5.5cqw, 4.5cqh); }
+    .watch-area { inset: 11cqh 6cqw 14cqh; }
+    .watch-arabic { font-size: min(7.6cqw, 5.4cqh); }
+    .watch-bismillah { font-size: min(5.4cqw, 4cqh); }
   }
   @media (prefers-reduced-motion: reduce) {
-    .watch-bg, .watch-in { animation: none; }
+    .watch-in { animation: none; }
   }
 
   /* Side panel: html[data-sidebar] is set before the first paint. The width

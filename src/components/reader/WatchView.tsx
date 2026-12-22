@@ -1,33 +1,21 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Loader2, Maximize, Minimize, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { useAudioPlayer } from "@/contexts/AudioPlayerContext";
-import { QuranWord } from "@/components/reader/QuranWord";
-import { plainTranslation } from "@/components/reader/VerseItem";
+import { QuranWord, wordMeasureHtml } from "@/components/reader/QuranWord";
 import { getPreferredReciterId, getReciterShortName, reciterFromAudioUrl, type Surah, type Verse } from "@/lib/quran-api";
 import { cn } from "@/lib/utils";
 
-type Word = NonNullable<Verse["words"]>[number];
+/** Words [from, to) of one verse. */
+type Piece = { verse: number; from: number; to: number };
+/** What is on screen at once: whole verses, or part of a verse too long to fit. */
+type Screen = Piece[];
 
-// Long verses are shown a part at a time, like subtitles, so the text stays large.
-const MAX_WORDS_ON_SCREEN = 14;
+const BISMILLAH = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ";
 const HIDE_CONTROLS_AFTER = 2800;
-
-function splitWords(words: Word[]): Word[][] {
-  if (words.length <= MAX_WORDS_ON_SCREEN) return [words];
-  const parts = Math.ceil(words.length / MAX_WORDS_ON_SCREEN);
-  const size = Math.ceil(words.length / parts);
-  const out: Word[][] = [];
-  for (let i = 0; i < words.length; i += size) out.push(words.slice(i, i + size));
-  // Keep the end-of-verse sign with the last words, never alone.
-  const last = out[out.length - 1];
-  if (out.length > 1 && last.every((w) => w.char_type_name !== "word")) out[out.length - 2].push(...out.pop()!);
-  return out;
-}
-
-const arabicFit = (count: number) => (count <= 3 ? 1.25 : count <= 6 ? 1 : count <= 10 ? 0.84 : 0.7);
-const translationFit = (length: number) => (length <= 120 ? 1.15 : length <= 260 ? 1 : length <= 450 ? 0.86 : 0.76);
+// Leave some air below the last line rather than filling the stage edge to edge.
+const FILL = 0.9;
 
 const clock = (seconds: number) => {
   if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
@@ -38,11 +26,60 @@ const clock = (seconds: number) => {
   return h ? `${h}:${String(m).padStart(2, "0")}:${rest}` : `${m}:${rest}`;
 };
 
+/**
+ * Splits the surah into screens: as many whole verses as fit comfortably,
+ * and verses too long for one screen into parts. `fits` measures real text.
+ */
+function layoutScreens(verses: Verse[], script: string, fits: (html: string, withBismillah: boolean) => boolean, bismillah: boolean): Screen[] {
+  const html = (index: number, from: number, to: number) => {
+    const verse = verses[index];
+    const words = verse.words ?? [];
+    if (!words.length) return `<span>${verse.text_uthmani}</span> `;
+    return words.slice(from, to).map((word) => wordMeasureHtml(word, verse.verse_number, script)).join(" ") + " ";
+  };
+
+  const screens: Screen[] = [];
+  let current: Screen = [];
+  let currentHtml = "";
+  const first = () => screens.length === 0 && bismillah;
+  const close = () => { if (current.length) screens.push(current); current = []; currentHtml = ""; };
+
+  verses.forEach((verse, index) => {
+    const count = verse.words?.length || 1;
+    const whole = html(index, 0, count);
+    if (fits(currentHtml + whole, first())) {
+      current.push({ verse: index, from: 0, to: count });
+      currentHtml += whole;
+      return;
+    }
+    close();
+    if (fits(whole, first())) {
+      current = [{ verse: index, from: 0, to: count }];
+      currentHtml = whole;
+      return;
+    }
+    // Too long for one screen: show it in parts, like subtitles.
+    let from = 0;
+    while (from < count) {
+      let to = from + 1;
+      while (to < count && fits(html(index, from, to + 1), first())) to++;
+      if (to >= count) {
+        current = [{ verse: index, from, to: count }];
+        currentHtml = html(index, from, count);
+        break;
+      }
+      screens.push([{ verse: index, from, to }]);
+      from = to;
+    }
+  });
+  close();
+  return screens;
+}
+
 interface WatchViewProps {
   surah: Surah;
   verses: Verse[];
   script: string;
-  showTranslation: boolean;
   hasAudio: boolean;
   /** The verse shown before this surah is playing. */
   selectedKey: string | null;
@@ -50,18 +87,18 @@ interface WatchViewProps {
   onPlayFrom: (verseKey: string) => void;
 }
 
-export function WatchView({ surah, verses, script, showTranslation, hasAudio, selectedKey, onSelect, onPlayFrom }: WatchViewProps) {
+export function WatchView({ surah, verses, script, hasAudio, selectedKey, onSelect, onPlayFrom }: WatchViewProps) {
   const {
     isPlaying, isLoading, currentVerseKey, currentWordPosition, currentSurah, currentVerse,
     togglePlay, playNext, playPrev, surahCurrentTime, surahDuration, seekSurah,
   } = useAudioPlayer();
 
   const stageRef = useRef<HTMLDivElement>(null);
-  const translationRef = useRef<HTMLParagraphElement>(null);
+  const areaRef = useRef<HTMLDivElement>(null);
+  const measureRef = useRef<HTMLDivElement>(null);
+  const [screens, setScreens] = useState<Screen[]>([]);
   const [fullscreen, setFullscreen] = useState(false);
-  // iPhone browsers can't show part of a page full screen.
   const [canFullscreen, setCanFullscreen] = useState(false);
-  useEffect(() => { setCanFullscreen(!!document.fullscreenEnabled); }, []);
   const [idle, setIdle] = useState(false);
   const idleTimer = useRef<ReturnType<typeof setTimeout>>();
 
@@ -70,35 +107,71 @@ export function WatchView({ surah, verses, script, showTranslation, hasAudio, se
   const shownKey = (started ? currentVerseKey : selectedKey) ?? verses[0]?.verse_key;
   const index = Math.max(0, verses.findIndex((v) => v.verse_key === shownKey));
   const verse = verses[index];
-
-  const parts = useMemo(() => splitWords(verse?.words ?? []), [verse]);
-  const lastPartRef = useRef(0);
   const highlighted = started ? currentWordPosition : -1;
-  const found = parts.findIndex((part) => part.some((w) => w.char_type_name === "word" && w.position === highlighted));
-  // Between words the highlight is briefly empty: stay on the part being recited.
-  const partIndex = found >= 0 ? found : started && lastPartRef.current < parts.length ? lastPartRef.current : 0;
-  useEffect(() => { lastPartRef.current = partIndex; }, [partIndex]);
-  useEffect(() => { lastPartRef.current = 0; }, [shownKey]);
-  const part = parts[partIndex] ?? [];
-  const wordCount = part.filter((w) => w.char_type_name === "word").length;
+  const hasBismillah = surah.id !== 1 && surah.id !== 9;
 
-  const translation = verse && showTranslation ? plainTranslation(verse) : "";
+  // --- Fit verses to the stage ---------------------------------------------
 
-  // Long translations scroll along with the recitation.
-  const verseWords = (verse?.words ?? []).filter((w) => w.char_type_name === "word");
-  const at = verseWords.findIndex((w) => w.position === highlighted);
-  const progressInVerse = verseWords.length > 1 && at >= 0 ? at / (verseWords.length - 1) : 0;
-  useEffect(() => {
-    const element = translationRef.current;
-    if (!element) return;
-    const room = element.scrollHeight - element.clientHeight;
-    element.scrollTo({ top: room > 0 ? room * progressInVerse : 0, behavior: "smooth" });
-  }, [progressInVerse, shownKey]);
+  const measure = useCallback(() => {
+    const area = areaRef.current;
+    const measurer = measureRef.current;
+    if (!area || !measurer || !verses.length) return;
+    const room = area.clientHeight * FILL;
+    const text = measurer.querySelector<HTMLElement>(".watch-arabic")!;
+    const bismillah = measurer.querySelector<HTMLElement>(".watch-bismillah")!;
+    const fits = (html: string, withBismillah: boolean) => {
+      bismillah.style.display = withBismillah ? "" : "none";
+      text.innerHTML = html;
+      return measurer.scrollHeight <= room;
+    };
+    setScreens(layoutScreens(verses, script, fits, hasBismillah));
+  }, [verses, script, hasBismillah]);
 
-  const reciterId = (started ? reciterFromAudioUrl(currentVerse?.audio?.url) : null) ?? getPreferredReciterId();
-  const showBismillah = verse?.verse_number === 1 && surah.id !== 1 && surah.id !== 9;
+  useLayoutEffect(() => {
+    measure();
+    const area = areaRef.current;
+    if (!area) return;
+    let frame = 0;
+    let lastWidth = area.clientWidth;
+    let lastHeight = area.clientHeight;
+    const observer = new ResizeObserver(() => {
+      if (area.clientWidth === lastWidth && area.clientHeight === lastHeight) return;
+      lastWidth = area.clientWidth;
+      lastHeight = area.clientHeight;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    });
+    observer.observe(area);
+    // Arabic fonts change the width of every word once they load.
+    void document.fonts?.ready.then(() => measure());
+    document.fonts?.addEventListener?.("loadingdone", measure);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      document.fonts?.removeEventListener?.("loadingdone", measure);
+    };
+  }, [measure]);
 
-  // --- Actions -----------------------------------------------------------
+  // The screen holding the verse (and word) being recited.
+  const lastScreenRef = useRef(0);
+  let screenIndex = -1;
+  if (screens.length) {
+    const containing = screens.map((screen, i) => (screen.some((piece) => piece.verse === index) ? i : -1)).filter((i) => i >= 0);
+    if (containing.length === 1) screenIndex = containing[0];
+    else if (containing.length > 1) {
+      const words = verse?.words ?? [];
+      const at = words.findIndex((w) => w.char_type_name === "word" && w.position === highlighted);
+      screenIndex = at >= 0
+        ? containing.find((i) => screens[i].some((p) => p.verse === index && at >= p.from && at < p.to)) ?? containing[0]
+        // Between words: stay on the part being recited.
+        : containing.includes(lastScreenRef.current) ? lastScreenRef.current : containing[0];
+    }
+  }
+  if (screenIndex < 0) screenIndex = Math.min(lastScreenRef.current, Math.max(0, screens.length - 1));
+  useEffect(() => { lastScreenRef.current = screenIndex; }, [screenIndex]);
+  const screen = screens[screenIndex] ?? [];
+
+  // --- Actions ---------------------------------------------------------------
 
   const play = useCallback(() => {
     if (!hasAudio || !verse) return;
@@ -120,6 +193,8 @@ export function WatchView({ surah, verses, script, showTranslation, hasAudio, se
   }, []);
 
   useEffect(() => {
+    // iPhone browsers can't show part of a page full screen.
+    setCanFullscreen(!!document.fullscreenEnabled);
     const onChange = () => setFullscreen(document.fullscreenElement === stageRef.current);
     document.addEventListener("fullscreenchange", onChange);
     return () => document.removeEventListener("fullscreenchange", onChange);
@@ -168,15 +243,14 @@ export function WatchView({ surah, verses, script, showTranslation, hasAudio, se
     if (target) onSelect(target.verse_key);
   };
 
-  const meccan = surah.revelation_place.toLowerCase().startsWith("mak");
-  const controlButton = "grid h-10 w-10 place-items-center rounded-full outline-none transition-colors hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white/80 disabled:opacity-40";
+  const reciterId = (started ? reciterFromAudioUrl(currentVerse?.audio?.url) : null) ?? getPreferredReciterId();
+  const showBismillah = hasBismillah && screenIndex === 0;
+  const controlButton = "grid h-10 w-10 place-items-center rounded-full outline-none transition-colors hover:bg-[hsl(var(--paper-ink)/0.1)] focus-visible:ring-2 focus-visible:ring-[hsl(var(--paper-ink)/0.6)] disabled:opacity-40";
 
   return (
     <div
       ref={stageRef}
       className="watch-stage -mx-4 aspect-[4/5] select-none sm:mx-0 sm:aspect-video sm:rounded-2xl"
-      style={{ "--watch-hue": meccan ? 34 : 158 } as React.CSSProperties}
-      data-playing={playing || undefined}
       data-idle={idle || undefined}
       onPointerMove={playing ? wake : undefined}
       onClick={(event) => {
@@ -187,69 +261,63 @@ export function WatchView({ surah, verses, script, showTranslation, hasAudio, se
       }}
       onDoubleClick={(event) => { if (!(event.target as HTMLElement).closest(".watch-chrome")) toggleFullscreen(); }}
     >
-      <div className="watch-bg" aria-hidden />
-      <p dir="rtl" lang="ar" aria-hidden className="watch-watermark font-calligraphy">{surah.name_arabic}</p>
-
-      {/* The verse */}
-      <div className="absolute inset-0 flex flex-col items-center justify-center gap-[3cqh] px-[7cqw] pb-[16cqh] pt-[14cqh] text-center">
-        {showBismillah && partIndex === 0 && (
-          <p dir="rtl" lang="ar" className="watch-bismillah font-arabic">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</p>
-        )}
-        <p
-          key={`${verse.verse_key}-${partIndex}`}
-          dir="rtl"
-          lang="ar"
-          className="watch-arabic watch-in font-arabic"
-          style={{ "--watch-fit": arabicFit(wordCount) } as React.CSSProperties}
-        >
-          {part.length ? part.map((word, i) => (
-            <Fragment key={word.id}>
-              <QuranWord word={word} verseNumber={verse.verse_number} script={script} showMeaning={false} showTransliteration={false} highlighted={highlighted === word.position} />
-              {part[i + 1]?.char_type_name === "pause" ? "" : " "}
-            </Fragment>
-          )) : verse.text_uthmani}
-        </p>
-        {translation && (
-          <p
-            key={`t-${verse.verse_key}`}
-            ref={translationRef}
-            className="watch-translation watch-in"
-            data-long={translation.length > 380 || undefined}
-            style={{ "--watch-tfit": translationFit(translation.length), animationDelay: "120ms" } as React.CSSProperties}
-          >
-            {translation}
+      {/* The verses. The measurer copies this box to find what fits. */}
+      <div ref={areaRef} className="watch-area">
+        <div ref={measureRef} className="watch-measure" aria-hidden>
+          <p dir="rtl" lang="ar" className="watch-bismillah font-arabic">{BISMILLAH}</p>
+          <p dir="rtl" lang="ar" className="watch-arabic font-arabic" />
+        </div>
+        <div key={screenIndex} className="watch-in flex flex-col items-center">
+          {showBismillah && <p dir="rtl" lang="ar" className="watch-bismillah font-arabic">{BISMILLAH}</p>}
+          <p dir="rtl" lang="ar" className="watch-arabic font-arabic">
+            {screen.map((piece) => {
+              const v = verses[piece.verse];
+              const isCurrent = piece.verse === index;
+              const words = (v.words ?? []).slice(piece.from, piece.to);
+              return (
+                <span key={`${piece.verse}-${piece.from}`} className="watch-verse" data-current={isCurrent || undefined}>
+                  {words.length ? words.map((word, i) => (
+                    <Fragment key={word.id}>
+                      <QuranWord word={word} verseNumber={v.verse_number} script={script} showMeaning={false} showTransliteration={false} highlighted={isCurrent && highlighted === word.position} />
+                      {words[i + 1]?.char_type_name === "pause" ? "" : " "}
+                    </Fragment>
+                  )) : v.text_uthmani}{" "}
+                </span>
+              );
+            })}
           </p>
-        )}
+        </div>
       </div>
 
-      {/* Start: the verse is dimmed behind the play button, like a video not yet started. */}
+      {/* Start: dimmed behind the play button, like a video not yet started. */}
       {!started && hasAudio && (
-        <div className="watch-chrome absolute inset-0 grid place-items-center bg-black/45">
+        <div className="watch-chrome watch-cover absolute inset-0 grid place-items-center">
           <button
             type="button"
             onClick={(event) => { event.stopPropagation(); play(); }}
             aria-label={`Play ${surah.name_simple} from verse ${verse.verse_number}`}
-            className="grid h-16 w-16 place-items-center rounded-full bg-white/95 text-black shadow-lg outline-none transition-transform hover:scale-105 focus-visible:ring-4 focus-visible:ring-white/50"
+            className="grid h-16 w-16 place-items-center rounded-full bg-[hsl(var(--paper-ink))] text-[hsl(var(--paper))] shadow-lg outline-none transition-transform hover:scale-105 focus-visible:ring-4 focus-visible:ring-[hsl(var(--paper-ink)/0.4)]"
           >
             <Play className="ml-1 h-7 w-7 fill-current" />
           </button>
         </div>
       )}
+
       {/* Title */}
-      <div className="watch-chrome watch-top pointer-events-none absolute inset-x-0 top-0 px-5 pb-10 pt-4 text-left sm:px-6">
+      <div className="watch-chrome watch-top pointer-events-none absolute inset-x-0 top-0 px-5 pb-8 pt-4 text-left sm:px-6">
         <p className="text-[15px] font-semibold leading-tight">{surah.id}. {surah.name_simple}</p>
-        <p className="mt-0.5 text-[13px] text-white/70">{getReciterShortName(reciterId)}, verse {verse.verse_number} of {total}</p>
+        <p className="mt-0.5 text-[13px] opacity-70">{getReciterShortName(reciterId)}, verse {verse.verse_number} of {total}</p>
       </div>
 
       {started && isLoading && (
-        <Loader2 aria-label="Loading" className="absolute left-1/2 top-1/2 h-10 w-10 -translate-x-1/2 -translate-y-1/2 animate-spin text-white/80" />
+        <Loader2 aria-label="Loading" className="absolute left-1/2 top-1/2 h-10 w-10 -translate-x-1/2 -translate-y-1/2 animate-spin opacity-70" />
       )}
 
       {/* Controls */}
-      <div className="watch-chrome watch-bottom absolute inset-x-0 bottom-0 px-3 pb-2 pt-10 sm:px-4">
+      <div className="watch-chrome watch-bottom absolute inset-x-0 bottom-0 px-3 pb-2 pt-8 sm:px-4">
         <div className="group relative mx-1 flex h-4 items-center">
-          <div className="h-1 w-full overflow-hidden rounded-full bg-white/25 transition-[height] group-hover:h-1.5">
-            <div className="h-full rounded-full bg-[hsl(var(--watch-hue)_70%_62%)]" style={{ width: `${fraction * 100}%` }} />
+          <div className="h-1 w-full overflow-hidden rounded-full bg-[hsl(var(--paper-ink)/0.18)] transition-[height] group-hover:h-1.5">
+            <div className="h-full rounded-full bg-[hsl(var(--paper-highlight))]" style={{ width: `${fraction * 100}%` }} />
           </div>
           <input
             type="range"
@@ -262,7 +330,7 @@ export function WatchView({ surah, verses, script, showTranslation, hasAudio, se
             className="absolute inset-0 w-full cursor-pointer opacity-0"
           />
         </div>
-        <div className="flex items-center gap-1 text-white">
+        <div className="flex items-center gap-1">
           <button type="button" onClick={() => step(-1)} disabled={!started && index === 0} aria-label="Previous verse" title="Previous verse (←)" className={controlButton}>
             <SkipBack className="h-5 w-5 fill-current" />
           </button>
@@ -272,7 +340,7 @@ export function WatchView({ surah, verses, script, showTranslation, hasAudio, se
           <button type="button" onClick={() => step(1)} disabled={!started && index === total - 1} aria-label="Next verse" title="Next verse (→)" className={controlButton}>
             <SkipForward className="h-5 w-5 fill-current" />
           </button>
-          <span className="ml-2 text-[13px] tabular-nums text-white/85">
+          <span className="ml-2 text-[13px] tabular-nums opacity-80">
             {started ? `${clock(surahCurrentTime)} / ${clock(surahDuration)}` : `Verse ${verse.verse_number} / ${total}`}
           </span>
           {canFullscreen && (

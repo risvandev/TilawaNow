@@ -34,6 +34,20 @@ function cleanArabic(text: string) {
     .replace(/[\s\u200B-\u200D]+([\u0615\u06D6-\u06DC\u06DF-\u06ED])/g, "$1");
 }
 
+const escapeHtml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/**
+ * The same text QuranWord draws, as plain HTML, so a layout can be measured
+ * without rendering React components (the Watch view uses it to fit verses).
+ */
+export function wordMeasureHtml(word: Word, verseNumber: number, script: string) {
+  if (word.char_type_name === "end") return `<span class="verse-end">\u06DD${toArabicNumerals(verseNumber)}</span>`;
+  const raw = (word as unknown as Record<string, string>)[script] || word.text_uthmani || "";
+  const text = cleanArabic(raw.replace(/<[^>]*>/g, "")).trim();
+  if (WAQF_SIGNS.has(text)) return `<sup style="font-size:.5em">${escapeHtml(text)}</sup>`;
+  return `<span>${escapeHtml(text)}</span>`;
+}
+
 /** One word of a verse: tap to hear it, hover to see its meaning. */
 export const QuranWord = memo(function QuranWord({
   word,

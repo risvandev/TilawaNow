@@ -499,7 +499,7 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
                   </div>
                 </>
               )}
-              {!isMushaf && (
+              {mode === "verses" && (
                 <DropdownMenuCheckboxItem checked={showTranslation} onCheckedChange={(on) => { setShowTranslation(on); savePref("readerShowTranslation", String(on)); }} onSelect={(e) => e.preventDefault()}>
                   Show translation
                 </DropdownMenuCheckboxItem>
@@ -511,7 +511,7 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
                   </DropdownMenuCheckboxItem>
                 </>
               )}
-              {!isMushaf && <DropdownMenuSeparator />}
+              {mode === "verses" && <DropdownMenuSeparator />}
               {isMushaf && (
                 <>
                   <DropdownMenuCheckboxItem checked={spread} onCheckedChange={(on) => { setSpread(on); savePref("readerSpread", String(on)); }} onSelect={(e) => e.preventDefault()}>
@@ -544,7 +544,6 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
               surah={surah}
               verses={verses}
               script={quranScript}
-              showTranslation={showTranslation}
               hasAudio={hasAudio}
               selectedKey={watchKey}
               onSelect={setWatchKey}
