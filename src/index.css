@@ -261,6 +261,7 @@
   .watch-verse { transition: opacity .4s ease; }
   .watch-stage .watch-verse:not([data-current]) { opacity: .5; }
   .watch-arabic .quran-word[data-highlighted] { color: hsl(var(--paper-highlight)); }
+  .watch-volume { height: 4px; accent-color: hsl(var(--paper-ink)); cursor: pointer; }
   .watch-in { animation: watch-in .6s ease both; }
   @keyframes watch-in { from { opacity: 0; } to { opacity: 1; } }
   .watch-top { background: linear-gradient(hsl(var(--paper)), hsl(var(--paper) / 0)); }

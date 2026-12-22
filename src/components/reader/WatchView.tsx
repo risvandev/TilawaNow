@@ -1,11 +1,15 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Loader2, Maximize, Minimize, Pause, Play, SkipBack, SkipForward } from "lucide-react";
+import {
+  Loader2, Maximize, Minimize, Pause, PictureInPicture2, Play, Repeat, Repeat1, SkipBack, SkipForward, Volume1, Volume2, VolumeX,
+} from "lucide-react";
 import { useAudioPlayer } from "@/contexts/AudioPlayerContext";
 import { QuranWord, wordMeasureHtml } from "@/components/reader/QuranWord";
 import { getPreferredReciterId, getReciterShortName, reciterFromAudioUrl, type Surah, type Verse } from "@/lib/quran-api";
 import { cn } from "@/lib/utils";
+import { usePipPlayer } from "@/hooks/usePipPlayer";
+import { setWatchingSurah } from "@/lib/watch-state";
 
 /** Words [from, to) of one verse. */
 type Piece = { verse: number; from: number; to: number };
@@ -14,6 +18,7 @@ type Screen = Piece[];
 
 const BISMILLAH = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ";
 const HIDE_CONTROLS_AFTER = 2800;
+const RATES = [0.75, 1, 1.25, 1.5, 2];
 // Leave some air below the last line rather than filling the stage edge to edge.
 const FILL = 0.9;
 
@@ -91,7 +96,18 @@ export function WatchView({ surah, verses, script, hasAudio, selectedKey, onSele
   const {
     isPlaying, isLoading, currentVerseKey, currentWordPosition, currentSurah, currentVerse,
     togglePlay, playNext, playPrev, surahCurrentTime, surahDuration, seekSurah,
+    loopMode, setLoopMode, playbackRate, setPlaybackRate, volume, setVolume,
   } = useAudioPlayer();
+  const { openPip, closePip, isPipOpen } = usePipPlayer();
+  const [canPip, setCanPip] = useState(false);
+  const lastVolume = useRef(1);
+
+  // While this is on screen the mini player steps aside.
+  useEffect(() => {
+    setWatchingSurah(surah.id);
+    setCanPip("documentPictureInPicture" in window);
+    return () => setWatchingSurah(null);
+  }, [surah.id]);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const areaRef = useRef<HTMLDivElement>(null);
@@ -185,6 +201,10 @@ export function WatchView({ surah, verses, script, hasAudio, selectedKey, onSele
     if (next) onSelect(next.verse_key);
   }, [started, playNext, playPrev, verses, index, onSelect]);
 
+  const toggleMute = useCallback(() => {
+    if (volume > 0) { lastVolume.current = volume; setVolume(0); } else setVolume(lastVolume.current || 1);
+  }, [volume, setVolume]);
+
   const toggleFullscreen = useCallback(() => {
     const stage = stageRef.current;
     if (!stage) return;
@@ -225,10 +245,11 @@ export function WatchView({ surah, verses, script, hasAudio, selectedKey, onSele
       else if (key === "arrowright") { event.preventDefault(); step(1); wake(); }
       else if (key === "arrowleft") { event.preventDefault(); step(-1); wake(); }
       else if (key === "f") { event.preventDefault(); toggleFullscreen(); }
+      else if (key === "m") { event.preventDefault(); toggleMute(); wake(); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [play, step, toggleFullscreen, wake]);
+  }, [play, step, toggleFullscreen, wake, toggleMute]);
 
   if (!verse) return null;
 
@@ -245,7 +266,11 @@ export function WatchView({ surah, verses, script, hasAudio, selectedKey, onSele
 
   const reciterId = (started ? reciterFromAudioUrl(currentVerse?.audio?.url) : null) ?? getPreferredReciterId();
   const showBismillah = hasBismillah && screenIndex === 0;
-  const controlButton = "grid h-10 w-10 place-items-center rounded-full outline-none transition-colors hover:bg-[hsl(var(--paper-ink)/0.1)] focus-visible:ring-2 focus-visible:ring-[hsl(var(--paper-ink)/0.6)] disabled:opacity-40";
+  const cycleLoop = () => setLoopMode(loopMode === "NONE" ? "SURAH" : loopMode === "SURAH" ? "AYAH" : "NONE");
+  const loopLabel = loopMode === "NONE" ? "Repeat surah" : loopMode === "SURAH" ? "Repeat verse" : "Stop repeating";
+  const cycleRate = () => setPlaybackRate(RATES[(RATES.indexOf(playbackRate) + 1) % RATES.length] ?? 1);
+  const VolumeIcon = volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2;
+  const controlButton = "grid h-9 w-9 shrink-0 sm:h-10 sm:w-10 place-items-center rounded-full outline-none transition-colors hover:bg-[hsl(var(--paper-ink)/0.1)] focus-visible:ring-2 focus-visible:ring-[hsl(var(--paper-ink)/0.6)] disabled:opacity-40";
 
   return (
     <div
@@ -330,7 +355,7 @@ export function WatchView({ surah, verses, script, hasAudio, selectedKey, onSele
             className="absolute inset-0 w-full cursor-pointer opacity-0"
           />
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-0.5 sm:gap-1">
           <button type="button" onClick={() => step(-1)} disabled={!started && index === 0} aria-label="Previous verse" title="Previous verse (←)" className={controlButton}>
             <SkipBack className="h-5 w-5 fill-current" />
           </button>
@@ -340,11 +365,38 @@ export function WatchView({ surah, verses, script, hasAudio, selectedKey, onSele
           <button type="button" onClick={() => step(1)} disabled={!started && index === total - 1} aria-label="Next verse" title="Next verse (→)" className={controlButton}>
             <SkipForward className="h-5 w-5 fill-current" />
           </button>
-          <span className="ml-2 text-[13px] tabular-nums opacity-80">
+          {/* Volume: phones use their own buttons. */}
+          <div className="group/volume hidden items-center sm:flex">
+            <button type="button" onClick={toggleMute} aria-label={volume === 0 ? "Unmute" : "Mute"} title={volume === 0 ? "Unmute (M)" : "Mute (M)"} className={controlButton}>
+              <VolumeIcon className="h-5 w-5" />
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={Math.round(volume * 100)}
+              onChange={(event) => setVolume(Number(event.target.value) / 100)}
+              aria-label="Volume"
+              className="watch-volume w-0 opacity-0 transition-[width,opacity] duration-200 group-focus-within/volume:w-20 group-focus-within/volume:opacity-100 group-hover/volume:w-20 group-hover/volume:opacity-100"
+            />
+          </div>
+          <span className="ml-1.5 whitespace-nowrap text-xs tabular-nums opacity-80 sm:ml-2 sm:text-[13px]">
             {started ? `${clock(surahCurrentTime)} / ${clock(surahDuration)}` : `Verse ${verse.verse_number} / ${total}`}
           </span>
+          <span className="ml-auto" />
+          <button type="button" onClick={cycleLoop} aria-label={loopLabel} title={loopLabel} aria-pressed={loopMode !== "NONE"} className={cn(controlButton, loopMode === "NONE" && "opacity-60")}>
+            {loopMode === "AYAH" ? <Repeat1 className="h-5 w-5" /> : <Repeat className="h-5 w-5" />}
+          </button>
+          <button type="button" onClick={cycleRate} aria-label={`Speed ${playbackRate}×. Change speed`} title="Playback speed" className={cn(controlButton, "w-auto min-w-9 px-1.5 text-[13px] font-semibold tabular-nums sm:min-w-10", playbackRate === 1 && "opacity-70")}>
+            {playbackRate}×
+          </button>
+          {canPip && (
+            <button type="button" onClick={isPipOpen ? closePip : openPip} aria-label="Picture in picture" title="Picture in picture" className={cn(controlButton, "hidden lg:grid")}>
+              <PictureInPicture2 className="h-5 w-5" />
+            </button>
+          )}
           {canFullscreen && (
-            <button type="button" onClick={toggleFullscreen} aria-label={fullscreen ? "Exit full screen" : "Full screen"} title={fullscreen ? "Exit full screen (F)" : "Full screen (F)"} className={cn(controlButton, "ml-auto")}>
+            <button type="button" onClick={toggleFullscreen} aria-label={fullscreen ? "Exit full screen" : "Full screen"} title={fullscreen ? "Exit full screen (F)" : "Full screen (F)"} className={controlButton}>
               {fullscreen ? <Minimize className="h-5 w-5" /> : <Maximize className="h-5 w-5" />}
             </button>
           )}

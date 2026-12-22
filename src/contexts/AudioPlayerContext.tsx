@@ -31,8 +31,6 @@ interface AudioPlayerContextType {
     playlist: Verse[];
     currentIndex: number;
     isPlayerVisible: boolean;
-    isFullPlayerOpen: boolean;
-    setFullPlayerOpen: (open: boolean) => void;
     playSurah: (surah: Surah, verses: Verse[], startVerseKey?: string) => void;
     playVerse: (verse: Verse, surah: Surah) => void;
     togglePlay: () => void;
@@ -50,8 +48,6 @@ interface AudioPlayerContextType {
     preheatAudio: (verse: Verse, target?: 'ACTIVE' | 'INACTIVE' | 'PRIMARY' | 'SECONDARY') => void;
     volume: number;
     setVolume: (v: number) => void;
-    isFocusMode: boolean;
-    setFocusMode: (open: boolean) => void;
     surahCurrentTime: number;
     surahDuration: number;
     seekSurah: (time: number) => void;
@@ -76,8 +72,6 @@ export const AudioPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     const [isLoading, setIsLoading] = useState(false);
     const [currentTime, setCurrentTime] = useState(0);
     const [duration, setDuration] = useState(0);
-    const [isFullPlayerOpen, setFullPlayerOpen] = useState(false);
-    const [isFocusMode, setFocusMode] = useState(false);
 
     const [playlist, setPlaylist] = useState<Verse[]>([]);
     const [currentIndex, setCurrentIndex] = useState(-1);
@@ -831,7 +825,6 @@ export const AudioPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
         setSurahCurrentTime(0);
         setSurahDuration(0);
         verseDurationsRef.current = {};
-        setFullPlayerOpen(false);
         transitionRef.current = null;
         if (rafRef.current) cancelAnimationFrame(rafRef.current);
         localStorage.removeItem(STORAGE_KEY);
@@ -842,10 +835,10 @@ export const AudioPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
         <AudioPlayerContext.Provider value={{
             isPlaying, currentVerseKey, currentSurah, currentVerse, currentWordPosition, isLoading,
             currentTime, duration, playlist, currentIndex,
-            isPlayerVisible, isFullPlayerOpen, setFullPlayerOpen,
+            isPlayerVisible,
             playSurah, playVerse, togglePlay, playNext, playPrev, closePlayer, seek, jumpToIndex,
             onPlaylistEnd, playbackRate, setPlaybackRate, loopMode, setLoopMode, preheatAudio,
-            volume, setVolume, isFocusMode, setFocusMode,
+            volume, setVolume,
             surahCurrentTime, surahDuration, seekSurah, unlockAudio
         }}>
             {children}

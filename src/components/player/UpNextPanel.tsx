@@ -16,7 +16,7 @@ export function UpNextPanel({ onNavigate }: { onNavigate?: () => void }) {
   const autoNext = !queue.length && next ? surah(next.surahId) : undefined;
 
   return (
-    <section aria-labelledby="up-next" className="w-full max-w-lg mx-auto text-left">
+    <section aria-labelledby="up-next" className="w-full text-left">
       <div className="flex items-center gap-3 pb-2">
         <h3 id="up-next" className="font-semibold text-foreground">Up next</h3>
         {source && <span className="truncate text-sm text-muted-foreground">from {source}</span>}

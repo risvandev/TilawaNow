@@ -12,6 +12,7 @@ import {
   ChevronRight,
   Info,
   Languages,
+  ListPlus,
   MonitorPlay,
   Minus,
   MoreVertical,
@@ -21,6 +22,7 @@ import {
   RotateCcw,
   RotateCw,
   Rows3,
+  Share2,
   Sparkles,
 } from "lucide-react";
 import {
@@ -40,6 +42,8 @@ import { SurahCover } from "@/components/listen/SurahCover";
 import { WordTooltip, playWordAudio } from "@/components/reader/QuranWord";
 import { VerseItem, plainTranslation, type VerseActions } from "@/components/reader/VerseItem";
 import { WatchView } from "@/components/reader/WatchView";
+import { UpNextPanel } from "@/components/player/UpNextPanel";
+import { watchPath } from "@/lib/watch-state";
 import { useAudioPlayer } from "@/contexts/AudioPlayerContext";
 import { useAICompanion } from "@/contexts/AICompanionContext";
 import { useBookmarks } from "@/contexts/BookmarksContext";
@@ -48,8 +52,9 @@ import { useReadingTracker } from "@/contexts/ReadingTrackerContext";
 import { usePrefetch } from "@/hooks/use-prefetch";
 import { useLastRead, usePriorityAudios, useSurahs, useVerseAudios, useVerses } from "@/hooks/use-quran-queries";
 import { groupMushafPages } from "@/lib/mushaf-layout";
-import { getTranslationsByLanguage, type Verse } from "@/lib/quran-api";
-import { shareLink } from "@/lib/share";
+import { getPreferredReciterId, getTranslationsByLanguage, reciterFromAudioUrl, type Verse } from "@/lib/quran-api";
+import { shareLink, shareRecitation } from "@/lib/share";
+import { openSaveDialog } from "@/components/listen/SaveToPlaylistDialog";
 import { cn } from "@/lib/utils";
 
 type Mode = "verses" | "mushaf" | "watch";
@@ -133,7 +138,7 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
 
   const {
     preheatAudio, currentVerseKey, currentWordPosition, isPlaying, togglePlay, playSurah,
-    playVerse, currentSurah: activeSurah, isLoading, loopMode, setLoopMode, isPlayerVisible,
+    playVerse, currentSurah: activeSurah, currentVerse: activeVerse, isLoading, loopMode, setLoopMode, isPlayerVisible,
   } = useAudioPlayer();
   const { updateReadingHistory, isMarked, toggleMark } = useBookmarks();
   const { updateCurrentContext } = useAICompanion();
@@ -166,15 +171,27 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
 
   // Preload the first verses, or the verse reading stopped at, so Play starts at once.
   useEffect(() => {
-    // Never while this surah is in the player: it would replace what's playing.
-    if (isVersesLoading || !verses.length || !audios.size || isPlaying || isThisSurah) return;
+    // Never while any surah is in the player: it would load over what is
+    // playing, or over the next surah the queue is starting.
+    if (isVersesLoading || !verses.length || !audios.size || isPlaying || activeSurah) return;
     const resume = lastRead?.last_read_surah === surahId ? verses.findIndex((v) => v.verse_number === lastRead.last_read_ayah) : -1;
     const start = Math.max(0, resume);
     const first = verses[start];
     if (first && audios.get(first.verse_key)) preheatAudio(withAudio(first), "ACTIVE");
     const second = verses[start + 1];
     if (second && audios.get(second.verse_key)) preheatAudio(withAudio(second), "INACTIVE");
-  }, [isVersesLoading, verses, audios, isPlaying, lastRead, surahId, isThisSurah, preheatAudio, withAudio]);
+  }, [isVersesLoading, verses, audios, isPlaying, lastRead, surahId, activeSurah, preheatAudio, withAudio]);
+
+  // Like a video site: when this surah ends and the next one starts (autoplay
+  // or the queue), Watch moves on to it.
+  const wasPlayingHereRef = useRef(false);
+  useEffect(() => {
+    if (activeSurah?.id === surahId) { wasPlayingHereRef.current = true; return; }
+    if (isWatch && wasPlayingHereRef.current && activeSurah && isPlaying) {
+      wasPlayingHereRef.current = false;
+      router.push(watchPath(activeSurah.id));
+    }
+  }, [activeSurah, surahId, isWatch, isPlaying, router]);
 
   // --- Verse actions (stable, so rows don't re-render when playback moves) --
 
@@ -567,6 +584,20 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
                 {isThisSurah && isPlaying ? <Pause className="h-4 w-4 fill-current" /> : <Play className="h-4 w-4 fill-current" />}{playLabel}
               </button>
             )}
+            {isWatch && (() => {
+              const reciterId = (isThisSurah ? reciterFromAudioUrl(activeVerse?.audio?.url) : null) ?? getPreferredReciterId();
+              const verseNumber = isThisSurah && currentVerseKey ? Number(currentVerseKey.split(":")[1]) : undefined;
+              return (
+                <>
+                  <button type="button" onClick={() => openSaveDialog({ surahId, reciterId, surahName: surah.name_simple })} className={cn(pillButton, "bg-muted hover:bg-muted/70")}>
+                    <ListPlus className="h-4 w-4" />Save
+                  </button>
+                  <button type="button" onClick={() => void shareRecitation(surah.name_simple, surahId, reciterId, verseNumber)} className={cn(pillButton, "bg-muted hover:bg-muted/70")}>
+                    <Share2 className="h-4 w-4" />Share
+                  </button>
+                </>
+              );
+            })()}
             <DownloadSurahButton surahId={surahId} surahName={surah.name_simple} className="h-9 border-0 bg-muted px-4 text-sm font-medium hover:bg-muted/70 [&_span]:text-sm" />
             <Link href={`/info/${surahId}`} className={cn(pillButton, "bg-muted hover:bg-muted/70")}><Info className="h-4 w-4" />About</Link>
             <label className="relative md:hidden">
@@ -642,9 +673,9 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
         )}
 
         {/* What's next */}
-        <footer className={cn("pt-10", isPlayerVisible ? "pb-44 md:pb-32" : "pb-16")}>
+        <footer className={cn("pt-10", isPlayerVisible && !(isWatch && isThisSurah) ? "pb-44 md:pb-32" : "pb-16")}>
           {!isWatch && <p className="text-center text-sm text-muted-foreground">End of {surah.name_simple}</p>}
-          {nextSurah && (
+          {isWatch && isThisSurah ? <UpNextPanel /> : nextSurah && (
             <Link
               href={`/read/${nextSurah.id}${modeQuery}`}
               className="group mt-5 flex items-center gap-4 rounded-2xl border border-border p-3 outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"

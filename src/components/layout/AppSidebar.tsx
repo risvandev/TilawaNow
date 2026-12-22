@@ -30,6 +30,7 @@ import { SaveToPlaylistDialog } from "@/components/listen/SaveToPlaylistDialog";
 import { ReciterAvatar } from "@/components/listen/ReciterAvatar";
 import { getReciterShortName } from "@/lib/quran-api";
 import { useUserData } from "@/lib/user-data/store";
+import { useWatchingSurah } from "@/lib/watch-state";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 // --- Sidebar state ----------------------------------------------------------
@@ -363,7 +364,10 @@ interface MainLayoutProps {
 
 export const MainLayout = ({ children, showSidebar = true }: MainLayoutProps) => {
   const pathname = usePathname() ?? "/";
-  const { isPlayerVisible } = useAudioPlayer();
+  const { isPlayerVisible: playerOpen, currentSurah } = useAudioPlayer();
+  const watching = useWatchingSurah();
+  // The mini player steps aside while its surah is open in Watch.
+  const isPlayerVisible = playerOpen && watching !== currentSurah?.id;
   const { isKeyboardVisible, viewportHeight, viewportTop } = useVisualViewport();
 
   if (!showSidebar) {
