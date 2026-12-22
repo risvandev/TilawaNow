@@ -22,7 +22,7 @@ export function GlobalPrefetch() {
     // We do this after a small delay to prioritize the current page's resources
     const timer = setTimeout(() => {
       // Get settings from localStorage safely
-      const translationId = parseInt(typeof window !== "undefined" ? localStorage.getItem("quranTranslation") || "131" : "131");
+      const translationId = parseInt(typeof window !== "undefined" ? localStorage.getItem("quranTranslation") || "20" : "20");
       const script = typeof window !== "undefined" ? localStorage.getItem("quranScript") || "text_uthmani" : "text_uthmani";
 
       // Prefetch top 3 popular surahs first

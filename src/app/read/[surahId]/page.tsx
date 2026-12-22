@@ -369,8 +369,10 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
     if (playParam === "true" && !audios.size) return;
     const verseKey = `${surahId}:${parseInt(ayahParam)}`;
     if (openedAtRef.current === `${mode}|${verseKey}`) return;
-    openedAtRef.current = `${mode}|${verseKey}`;
+    // Mark it opened only once the timer runs: if the page re-renders first,
+    // this effect is cleaned up and must get another go, or Play never starts.
     const timer = setTimeout(() => {
+      openedAtRef.current = `${mode}|${verseKey}`;
       scrollToVerse(verseKey);
       if (playParam === "true") playFrom(verseKey);
     }, 60);

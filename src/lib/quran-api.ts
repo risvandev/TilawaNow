@@ -145,19 +145,22 @@ export const fetchSurahInfo = async (surahNumber: number): Promise<any | null> =
   }
 };
 
-// Curated list of popular translations available in Quran.com API v4
+// Curated list of popular translations available in Quran.com API v4.
+// Check an id with /verses/by_chapter/1?translations=<id> before adding it:
+// a withdrawn id returns verses with no translation at all. When removing
+// one, map it to a replacement in the head script in app/layout.tsx.
 export const AVAILABLE_TRANSLATIONS = [
-  { id: 131, name: "The Clear Quran (Mustafa Khattab)", language: "English" },
   { id: 20, name: "Saheeh International", language: "English" },
   { id: 85, name: "Abdul Haleem", language: "English" },
-  { id: 97, name: "Tahir ul Qadri", language: "Urdu" },
+  { id: 97, name: "Abul A'la Maududi", language: "Urdu" },
   { id: 31, name: "Muhammad Hamidullah", language: "French" },
   { id: 33, name: "Indonesian Islamic affairs ministry", language: "Indonesian" },
   { id: 83, name: "Muhammad Isa García", language: "Spanish" },
   { id: 77, name: "Turkish (Diyanet İşleri)", language: "Turkish" },
-  { id: 13, name: "Russian (Abu Adel)", language: "Russian" },
-  { id: 111, name: "Hindi (Muhammad Farooq Khan)", language: "Hindi" },
+  { id: 79, name: "Abu Adel", language: "Russian" },
+  { id: 122, name: "Azizul Haque al-Umari", language: "Hindi" },
 ];
+
 
 // Curated list of popular Word-by-Word languages
 export const AVAILABLE_WBW_LANGUAGES = [
