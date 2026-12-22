@@ -124,11 +124,11 @@ const isActivePath = (pathname: string, path: string) =>
 
 // --- Top bar -------------------------------------------------------------------
 
-const TopBar = () => {
+const TopBar = ({ desktopOnly = false }: { desktopOnly?: boolean }) => {
   const { isExpanded, setIsExpanded, setSearchOpen } = useSidebar();
 
   return (
-    <header className="sticky top-0 z-50 flex h-14 shrink-0 items-center gap-2 bg-background/95 px-2 backdrop-blur supports-[backdrop-filter]:bg-background/80 md:gap-4 md:px-4">
+    <header className={cn("sticky top-0 z-50 h-14", desktopOnly ? "hidden md:flex" : "flex", " shrink-0 items-center gap-2 bg-background/95 px-2 backdrop-blur supports-[backdrop-filter]:bg-background/80 md:gap-4 md:px-4")}>
       <div className="flex items-center gap-1 md:w-56 md:shrink-0">
         <button
           type="button"
@@ -193,7 +193,7 @@ const SidebarLink = ({ item, expanded }: { item: NavItem; expanded: boolean }) =
       aria-current={active ? "page" : undefined}
       className={cn(
         "flex items-center rounded-xl outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-        expanded ? "h-10 gap-5 px-3 text-sm" : "h-[72px] flex-col justify-center gap-1.5 text-[10px]",
+        expanded ? "h-10 gap-5 px-3 text-sm" : "h-16 flex-col justify-center gap-1.5 text-[10px]",
         active ? "bg-muted font-medium text-foreground" : "text-foreground/80 hover:bg-muted/60",
       )}
     >
@@ -260,8 +260,13 @@ const AppSidebar = ({ topOffset }: { topOffset: boolean }) => {
             <p className="mt-2">Free and open source.</p>
           </div>
         </nav>
-        <nav className="sidebar-rail space-y-0.5 pt-1">
-          {[...primaryNav, ...studyNav].map((item) => <SidebarLink key={item.path} item={item} expanded={false} />)}
+        <nav className="sidebar-rail space-y-0.5 pb-4 pt-1">
+          {[primaryNav, studyNav, moreNav].map((group, index) => (
+            <div key={index} className="space-y-0.5">
+              {index > 0 && <hr className="mx-3 my-2 border-border" />}
+              {group.map((item) => <SidebarLink key={item.path} item={item} expanded={false} />)}
+            </div>
+          ))}
         </nav>
       </div>
     </aside>
@@ -330,9 +335,11 @@ export const MainLayout = ({ children, showSidebar = true }: MainLayoutProps) =>
       )}
       style={isFullViewportPage && viewportHeight ? { height: viewportHeight, top: viewportTop, bottom: "auto" } : undefined}
     >
-      {!isFullViewportPage && <TopBar />}
+      {/* On phones the AI page uses its own header; on wider screens the top bar
+          stays, so the side panel can always be opened and closed. */}
+      <TopBar desktopOnly={isFullViewportPage} />
       <div className={cn("flex flex-1", isFullViewportPage && "min-h-0")}>
-        <AppSidebar topOffset={!isFullViewportPage} />
+        <AppSidebar topOffset />
         <main
           className={cn(
             "relative flex min-w-0 flex-1 flex-col",
