@@ -173,14 +173,15 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
   useEffect(() => {
     // Never while any surah is in the player: it would load over what is
     // playing, or over the next surah the queue is starting.
-    if (isVersesLoading || !verses.length || !audios.size || isPlaying || activeSurah) return;
+    // Nor when the page was opened to start playing (?play=true): it would race it.
+    if (isVersesLoading || !verses.length || !audios.size || isPlaying || activeSurah || playParam === "true") return;
     const resume = lastRead?.last_read_surah === surahId ? verses.findIndex((v) => v.verse_number === lastRead.last_read_ayah) : -1;
     const start = Math.max(0, resume);
     const first = verses[start];
     if (first && audios.get(first.verse_key)) preheatAudio(withAudio(first), "ACTIVE");
     const second = verses[start + 1];
     if (second && audios.get(second.verse_key)) preheatAudio(withAudio(second), "INACTIVE");
-  }, [isVersesLoading, verses, audios, isPlaying, lastRead, surahId, activeSurah, preheatAudio, withAudio]);
+  }, [isVersesLoading, verses, audios, isPlaying, lastRead, surahId, activeSurah, playParam, preheatAudio, withAudio]);
 
   // Like a video site: when this surah ends and the next one starts (autoplay
   // or the queue), Watch moves on to it.
@@ -364,6 +365,8 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
   const openedAtRef = useRef<string | null>(null);
   useEffect(() => {
     if (loading || !verses.length || !ayahParam) return;
+    // To start playing, wait until the recitation's audio is known.
+    if (playParam === "true" && !audios.size) return;
     const verseKey = `${surahId}:${parseInt(ayahParam)}`;
     if (openedAtRef.current === `${mode}|${verseKey}`) return;
     openedAtRef.current = `${mode}|${verseKey}`;
@@ -372,7 +375,7 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
       if (playParam === "true") playFrom(verseKey);
     }, 60);
     return () => clearTimeout(timer);
-  }, [loading, verses, ayahParam, surahId, mode, playParam, scrollToVerse, playFrom]);
+  }, [loading, verses, ayahParam, surahId, mode, playParam, audios.size, scrollToVerse, playFrom]);
 
   // Fetch this surah's page fonts in the background, starting where reading begins.
   useEffect(() => {
@@ -441,6 +444,8 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
   // In Watch, choosing a verse while this surah plays moves the recitation there.
   const goToVerse = (verseKey: string) => (isWatch && isThisSurah ? playFrom(verseKey) : scrollToVerse(verseKey));
   const modeQuery = mode === "verses" ? "" : `?mode=${mode}`;
+  // In Watch, choosing the next or previous surah plays it, as on a video site.
+  const surahLink = (id: number) => (isWatch ? `/read/${id}?mode=watch&verse=1&play=true` : `/read/${id}${modeQuery}`);
 
   const changeTextSize = (delta: number) => {
     const next = Math.min(TEXT_SIZES.length - 1, Math.max(0, textSize + delta));
@@ -677,7 +682,7 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
           {!isWatch && <p className="text-center text-sm text-muted-foreground">End of {surah.name_simple}</p>}
           {isWatch && isThisSurah ? <UpNextPanel /> : nextSurah && (
             <Link
-              href={`/read/${nextSurah.id}${modeQuery}`}
+              href={surahLink(nextSurah.id)}
               className="group mt-5 flex items-center gap-4 rounded-2xl border border-border p-3 outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
             >
               <SurahCover surah={nextSurah} size="sm" className="aspect-video w-32 shrink-0 rounded-xl sm:w-40" />
@@ -693,7 +698,7 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
           )}
           {prevSurah && (
             <p className="mt-4 text-center">
-              <Link href={`/read/${prevSurah.id}${modeQuery}`} className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">
+              <Link href={surahLink(prevSurah.id)} className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">
                 <ChevronLeft className="h-4 w-4" />Previous: {prevSurah.name_simple}
               </Link>
             </p>
