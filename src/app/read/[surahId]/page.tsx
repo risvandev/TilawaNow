@@ -576,7 +576,7 @@ const SurahReader = ({ surahId }: { surahId: number }) => {
         )}
 
         {/* Surah heading; in Watch it sits under the stage, like a video's title. */}
-        <header className={cn(isWatch ? "pb-2 pt-4 text-left" : "pb-4 pt-8 text-center md:pt-12")}>
+        <header className={cn(isWatch ? "relative pb-2 pt-4 text-left" : "pb-4 pt-8 text-center md:pt-12")}>
           {!isWatch && <p dir="rtl" lang="ar" aria-hidden className="font-calligraphy text-6xl leading-[1.6] text-foreground md:text-7xl">{surah.name_arabic}</p>}
           <h1 className={cn("font-bold tracking-tight text-foreground", isWatch ? "text-xl md:text-2xl" : "mt-3 text-2xl md:text-3xl")}>{surah.name_simple}</h1>
           <p className="mt-1 text-sm text-muted-foreground">

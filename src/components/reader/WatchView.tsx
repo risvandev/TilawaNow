@@ -113,8 +113,12 @@ export function WatchView({ surah, verses, script, hasAudio, selectedKey, onSele
   const areaRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
   const [screens, setScreens] = useState<Screen[]>([]);
+  // Real full screen where the browser allows it; otherwise (iPhone, or
+  // turning a phone sideways, which isn't a tap) the stage covers the page.
   const [fullscreen, setFullscreen] = useState(false);
-  const [canFullscreen, setCanFullscreen] = useState(false);
+  const [covering, setCovering] = useState(false);
+  const autoFullRef = useRef(false);
+  const isFull = fullscreen || covering;
   const [idle, setIdle] = useState(false);
   const idleTimer = useRef<ReturnType<typeof setTimeout>>();
 
@@ -205,20 +209,60 @@ export function WatchView({ surah, verses, script, hasAudio, selectedKey, onSele
     if (volume > 0) { lastVolume.current = volume; setVolume(0); } else setVolume(lastVolume.current || 1);
   }, [volume, setVolume]);
 
-  const toggleFullscreen = useCallback(() => {
+  const enterFull = useCallback((auto = false) => {
     const stage = stageRef.current;
     if (!stage) return;
-    if (document.fullscreenElement) void document.exitFullscreen();
-    else void stage.requestFullscreen?.().catch(() => undefined);
+    autoFullRef.current = auto;
+    if (document.fullscreenEnabled && stage.requestFullscreen) {
+      stage.requestFullscreen().catch(() => setCovering(true));
+    } else {
+      setCovering(true);
+    }
   }, []);
 
+  const exitFull = useCallback(() => {
+    autoFullRef.current = false;
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    setCovering(false);
+  }, []);
+
+  const toggleFullscreen = useCallback(() => {
+    if (document.fullscreenElement || covering) exitFull();
+    else enterFull();
+  }, [covering, enterFull, exitFull]);
+
   useEffect(() => {
-    // iPhone browsers can't show part of a page full screen.
-    setCanFullscreen(!!document.fullscreenEnabled);
     const onChange = () => setFullscreen(document.fullscreenElement === stageRef.current);
     document.addEventListener("fullscreenchange", onChange);
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
+
+  // While the stage covers the page, the page behind it doesn't scroll and Esc closes it.
+  useEffect(() => {
+    if (!covering) return;
+    const root = document.documentElement;
+    const previous = root.style.overflow;
+    root.style.overflow = "hidden";
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") exitFull(); };
+    window.addEventListener("keydown", onKey);
+    return () => { root.style.overflow = previous; window.removeEventListener("keydown", onKey); };
+  }, [covering, exitFull]);
+
+  // Turning a phone sideways while watching goes full screen; turning it back returns.
+  useEffect(() => {
+    const landscape = window.matchMedia("(orientation: landscape) and (pointer: coarse)");
+    const onTurn = () => {
+      if (landscape.matches) {
+        const rect = stageRef.current?.getBoundingClientRect();
+        const inView = !!rect && rect.bottom > 80 && rect.top < window.innerHeight - 80;
+        if (inView && !document.fullscreenElement) enterFull(true);
+      } else if (autoFullRef.current) {
+        exitFull();
+      }
+    };
+    landscape.addEventListener("change", onTurn);
+    return () => landscape.removeEventListener("change", onTurn);
+  }, [enterFull, exitFull]);
 
   // Controls fade out while playing and the pointer rests.
   const wake = useCallback(() => {
@@ -273,10 +317,17 @@ export function WatchView({ surah, verses, script, hasAudio, selectedKey, onSele
   const controlButton = "grid h-9 w-9 shrink-0 sm:h-10 sm:w-10 place-items-center rounded-full outline-none transition-colors hover:bg-[hsl(var(--paper-ink)/0.1)] focus-visible:ring-2 focus-visible:ring-[hsl(var(--paper-ink)/0.6)] disabled:opacity-40";
 
   return (
+    <div className="watch-shell -mx-4 sm:mx-0" data-covering={covering || undefined}>
+    {/* The video's colour spills softly around it, like ambient mode on a video site. */}
+    <div className="watch-ambient" aria-hidden />
     <div
       ref={stageRef}
-      className="watch-stage -mx-4 aspect-[4/5] select-none sm:mx-0 sm:aspect-video sm:rounded-2xl"
+      className="watch-stage aspect-[4/5] select-none sm:aspect-video sm:rounded-2xl"
       data-idle={idle || undefined}
+      data-full={isFull || undefined}
+      data-covering={covering || undefined}
+      role="region"
+      aria-label={`${surah.name_simple}, watch`}
       onPointerMove={playing ? wake : undefined}
       onClick={(event) => {
         if ((event.target as HTMLElement).closest(".watch-chrome")) return;
@@ -366,7 +417,7 @@ export function WatchView({ surah, verses, script, hasAudio, selectedKey, onSele
             <SkipForward className="h-5 w-5 fill-current" />
           </button>
           {/* Volume: phones use their own buttons. */}
-          <div className="group/volume hidden items-center sm:flex">
+          <div className="group/volume hidden items-center sm:flex [@media(pointer:coarse)]:hidden">
             <button type="button" onClick={toggleMute} aria-label={volume === 0 ? "Unmute" : "Mute"} title={volume === 0 ? "Unmute (M)" : "Mute (M)"} className={controlButton}>
               <VolumeIcon className="h-5 w-5" />
             </button>
@@ -395,13 +446,12 @@ export function WatchView({ surah, verses, script, hasAudio, selectedKey, onSele
               <PictureInPicture2 className="h-5 w-5" />
             </button>
           )}
-          {canFullscreen && (
-            <button type="button" onClick={toggleFullscreen} aria-label={fullscreen ? "Exit full screen" : "Full screen"} title={fullscreen ? "Exit full screen (F)" : "Full screen (F)"} className={controlButton}>
-              {fullscreen ? <Minimize className="h-5 w-5" /> : <Maximize className="h-5 w-5" />}
-            </button>
-          )}
+          <button type="button" onClick={toggleFullscreen} aria-label={isFull ? "Exit full screen" : "Full screen"} title={isFull ? "Exit full screen (F)" : "Full screen (F)"} className={controlButton}>
+            {isFull ? <Minimize className="h-5 w-5" /> : <Maximize className="h-5 w-5" />}
+          </button>
         </div>
       </div>
+    </div>
     </div>
   );
 }

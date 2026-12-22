@@ -247,7 +247,35 @@
       hsl(var(--paper));
     color: hsl(var(--paper-ink));
   }
-  .watch-stage:fullscreen { width: 100vw; height: 100vh; aspect-ratio: auto; margin: 0; border-radius: 0; }
+  /* Full screen fills the screen in either direction, with no black bars:
+     the paper runs to every edge. Covering is the fallback where the
+     browser can't go full screen (iPhone, or a phone turned sideways). */
+  .watch-stage:fullscreen,
+  .watch-stage[data-covering] {
+    width: 100vw; height: 100vh; height: 100dvh; aspect-ratio: auto; margin: 0; border-radius: 0;
+    animation: watch-expand .34s cubic-bezier(.2, 0, 0, 1);
+  }
+  .watch-stage[data-covering] { position: fixed; inset: 0; z-index: 300; }
+  .watch-stage:fullscreen::backdrop { background: hsl(var(--paper)); }
+  @keyframes watch-expand { from { opacity: .4; transform: scale(.96); border-radius: 16px; } to { opacity: 1; transform: none; } }
+  .watch-stage[data-full] .watch-top { padding-top: max(1rem, env(safe-area-inset-top)); }
+  .watch-stage[data-full] .watch-bottom { padding-bottom: max(.75rem, env(safe-area-inset-bottom)); }
+
+  /* Ambient light: the paper colour glows softly past the video's edges and
+     fades into the page, instead of a hard edge. */
+  .watch-shell { position: relative; isolation: isolate; }
+  /* Lift the whole shell while covering, above the tab bar and player. */
+  .watch-shell[data-covering] { z-index: 300; }
+  .watch-ambient {
+    position: absolute; inset: -28px -4% -56px; z-index: -1; pointer-events: none;
+    background:
+      radial-gradient(60% 55% at 50% 45%, hsl(var(--paper-frame) / .22), transparent 75%),
+      hsl(var(--paper) / .9);
+    filter: blur(36px); opacity: .7; border-radius: 48px;
+  }
+  @media (max-width: 639px) {
+    .watch-ambient { inset: -12px 0 -48px; border-radius: 0; filter: blur(24px); opacity: .85; }
+  }
   .watch-area {
     position: absolute; inset: 12cqh 6cqw 15cqh; display: flex; flex-direction: column;
     align-items: center; justify-content: center; text-align: center;
@@ -270,13 +298,20 @@
   .watch-chrome { transition: opacity .3s ease; }
   .watch-stage[data-idle] { cursor: none; }
   .watch-stage[data-idle] .watch-chrome { opacity: 0; pointer-events: none; }
-  @media (max-width: 639px) {
+  /* Sized by the stage itself, so the same rules fit a phone held either
+     way, full screen or not. */
+  @container (orientation: portrait) {
     .watch-area { inset: 11cqh 6cqw 14cqh; }
     .watch-arabic { font-size: min(7.6cqw, 5.4cqh); }
     .watch-bismillah { font-size: min(5.4cqw, 4cqh); }
   }
+  /* Short stages (a phone on its side): keep the verses clear of the title and controls. */
+  @container (max-height: 460px) {
+    .watch-area { inset: 64px 7cqw 80px; }
+    .watch-arabic { font-size: min(4.4cqw, 9cqh); line-height: 1.9; }
+  }
   @media (prefers-reduced-motion: reduce) {
-    .watch-in { animation: none; }
+    .watch-in, .watch-stage:fullscreen, .watch-stage[data-covering] { animation: none; }
   }
 
   /* Side panel: html[data-sidebar] is set before the first paint. The width
