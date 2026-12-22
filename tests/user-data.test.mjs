@@ -122,3 +122,44 @@ test("listening keeps one entry per surah, newest first, and survives backup rou
   const hostile = parseUserData({ listening: [{ surah_id: 999, reciter_id: 7, verse_key: "1:1", listened_at: "2026-01-01" }, { surah_id: 2, reciter_id: "x", verse_key: "2:1", listened_at: "2026-01-01" }, "nope"] });
   assert.deepEqual(hostile.listening, []);
 });
+
+test("follow toggles and survives merges without duplicates", async () => {
+  const { toggleFollow } = await import("../src/lib/user-data/model.ts");
+  let data = toggleFollow(toggleFollow(emptyUserData(), 7), 3);
+  assert.deepEqual(data.following, [7, 3]);
+  data = toggleFollow(data, 7);
+  assert.deepEqual(data.following, [3]);
+  const other = toggleFollow(toggleFollow(emptyUserData(), 3), 9);
+  assert.deepEqual(mergeUserData(data, other).following, [3, 9]);
+  assert.deepEqual(parseUserData({ following: [3, 3, "x", -1, 9] }).following, [3, 9]);
+});
+
+test("playlists: Listen later, add once, reorder, rename, delete, round trip", async () => {
+  const m = await import("../src/lib/user-data/model.ts");
+  let data = m.addToPlaylist(emptyUserData(), m.LISTEN_LATER_ID, 18, 7, at("2026-12-01T00:00:00Z"));
+  data = m.addToPlaylist(data, m.LISTEN_LATER_ID, 18, 7, at("2026-12-01T00:01:00Z"));
+  assert.equal(data.playlists.length, 1);
+  assert.equal(data.playlists[0].name, "Listen later");
+  assert.equal(data.playlists[0].items.length, 1, "the same recitation is added once");
+
+  let id;
+  [data, id] = m.createPlaylist(data, "  Morning   surahs ", at("2026-12-02T00:00:00Z"));
+  for (const surah of [36, 55, 67]) data = m.addToPlaylist(data, id, surah, 2, at("2026-12-02T00:00:00Z"));
+  data = m.moveInPlaylist(data, id, 2, 0);
+  const list = data.playlists.find((p) => p.id === id);
+  assert.equal(list.name, "Morning surahs");
+  assert.deepEqual(list.items.map((i) => i.surah_id), [67, 36, 55]);
+
+  data = m.renamePlaylist(data, m.LISTEN_LATER_ID, "Nope");
+  assert.equal(data.playlists[0].name, "Listen later", "Listen later can't be renamed");
+  data = m.deletePlaylist(data, m.LISTEN_LATER_ID);
+  assert.equal(data.playlists[0].items.length, 0, "Listen later is emptied, not deleted");
+
+  const restored = parseUserData(JSON.parse(JSON.stringify(data)));
+  assert.deepEqual(restored.playlists, data.playlists);
+  assert.deepEqual(mergeUserData(data, restored).playlists, data.playlists);
+
+  data = m.deletePlaylist(data, id);
+  assert.equal(data.playlists.length, 1);
+  assert.deepEqual(parseUserData({ playlists: [{ id: "<script>", name: "x" }, { id: "ok", name: 5 }, { id: "a", name: "A", items: [{ surah_id: 200, reciter_id: 7 }] }] }).playlists.map((p) => [p.id, p.items.length]), [["a", 0]]);
+});

@@ -1,21 +1,21 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import * as Slider from "@radix-ui/react-slider";
 import {
-  ChevronUp, Loader2, Maximize2, Pause, PictureInPicture2, Play, Repeat, Repeat1,
+  ChevronUp, Loader2, Pause, PictureInPicture2, Play, Repeat, Repeat1,
   SkipBack, SkipForward, Volume1, Volume2, VolumeX, X,
 } from "lucide-react";
 import { useAudioPlayer } from "@/contexts/AudioPlayerContext";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import ProgressBar from "@/components/player/ProgressBar";
-import FullPlayer from "@/components/player/FullPlayer";
 import { SurahCover } from "@/components/listen/SurahCover";
 import { usePipPlayer } from "@/hooks/usePipPlayer";
 import { reciterFromAudioUrl } from "@/lib/listen";
 import { getReciterShortName } from "@/lib/quran-api";
 import { cn } from "@/lib/utils";
+import { useWatchingSurah, watchPath } from "@/lib/watch-state";
 
 // The AI chat fills the screen; the import page is a one-off flow.
 const HIDDEN_PATHS = ["/ai", "/import"];
@@ -25,17 +25,20 @@ const iconButton = "grid place-items-center rounded-full outline-none transition
 
 export default function GlobalAudioPlayer() {
   const {
-    currentVerseKey, currentSurah, currentVerse, isPlaying, isLoading, isPlayerVisible, isFullPlayerOpen,
-    setFullPlayerOpen, togglePlay, playNext, playPrev, closePlayer, playbackRate, setPlaybackRate,
-    loopMode, setLoopMode, volume, setVolume, isFocusMode, setFocusMode, surahCurrentTime, surahDuration, seekSurah,
+    currentVerseKey, currentSurah, currentVerse, isPlaying, isLoading, isPlayerVisible,
+    togglePlay, playNext, playPrev, closePlayer, playbackRate, setPlaybackRate,
+    loopMode, setLoopMode, volume, setVolume, surahCurrentTime, surahDuration, seekSurah,
   } = useAudioPlayer();
   const pathname = usePathname() ?? "/";
+  const router = useRouter();
+  const watching = useWatchingSurah();
   const { openPip, closePip, isPipOpen } = usePipPlayer();
   const [volumeOpen, setVolumeOpen] = useState(false);
   const lastVolume = useRef(1);
 
-  if (HIDDEN_PATHS.includes(pathname) || isFullPlayerOpen || !isPlayerVisible || !currentSurah || !currentVerseKey) {
-    return <FullPlayer />;
+  // Hidden while this surah is open in Watch, whose controls do the same.
+  if (HIDDEN_PATHS.includes(pathname) || !isPlayerVisible || !currentSurah || !currentVerseKey || watching === currentSurah.id) {
+    return null;
   }
 
   const verseNumber = Number(currentVerseKey.split(":")[1]);
@@ -45,19 +48,13 @@ export default function GlobalAudioPlayer() {
     ? `${getReciterShortName(reciterId)}, ${position}`
     : position.charAt(0).toUpperCase() + position.slice(1);
   const progress = surahDuration > 0 ? Math.min(100, (surahCurrentTime / surahDuration) * 100) : 0;
-  const openFull = () => setFullPlayerOpen(true);
+  const openWatch = () => router.push(watchPath(currentSurah.id));
 
   const cycleLoop = () => setLoopMode(loopMode === "NONE" ? "SURAH" : loopMode === "SURAH" ? "AYAH" : "NONE");
   const loopLabel = loopMode === "NONE" ? "Repeat surah" : loopMode === "SURAH" ? "Repeat verse" : "Stop repeating";
   const cycleRate = () => setPlaybackRate(RATES[(RATES.indexOf(playbackRate) + 1) % RATES.length] ?? 1);
   const toggleMute = () => {
     if (volume > 0) { lastVolume.current = volume; setVolume(0); } else setVolume(lastVolume.current || 1);
-  };
-  const toggleFocus = () => {
-    const next = !isFocusMode;
-    setFocusMode(next);
-    if (next && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
-    if (!next && document.fullscreenElement) document.exitFullscreen().catch(() => {});
   };
 
   const playButton = (size: "sm" | "lg") => (
@@ -74,7 +71,7 @@ export default function GlobalAudioPlayer() {
   );
 
   const nowPlaying = (
-    <button type="button" onClick={openFull} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Now playing ${currentSurah.name_simple}, ${subtitle}. Open full player`}>
+    <button type="button" onClick={openWatch} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Now playing ${currentSurah.name_simple}, ${subtitle}. Watch`}>
       <SurahCover surah={currentSurah} size="sm" className="aspect-video h-9 shrink-0 rounded-md md:h-12" />
       <span className="min-w-0">
         <span className="block truncate text-sm font-semibold text-foreground">{currentSurah.name_simple}</span>
@@ -151,10 +148,7 @@ export default function GlobalAudioPlayer() {
             <button type="button" onClick={isPipOpen ? closePip : openPip} aria-label="Picture in picture" title="Picture in picture" aria-pressed={isPipOpen} className={cn(iconButton, "hidden h-9 w-9 hover:bg-muted lg:grid", isPipOpen ? "text-foreground" : "text-muted-foreground")}>
               <PictureInPicture2 className="h-4 w-4" />
             </button>
-            <button type="button" onClick={toggleFocus} aria-label="Focus mode" title="Focus mode" aria-pressed={isFocusMode} className={cn(iconButton, "hidden h-9 w-9 hover:bg-muted lg:grid", isFocusMode ? "text-foreground" : "text-muted-foreground")}>
-              <Maximize2 className="h-4 w-4" />
-            </button>
-            <button type="button" onClick={openFull} aria-label="Open full player" title="Full player" className={cn(iconButton, "h-9 w-9 text-muted-foreground hover:bg-muted hover:text-foreground")}>
+            <button type="button" onClick={openWatch} aria-label="Watch" title="Watch" className={cn(iconButton, "h-9 w-9 text-muted-foreground hover:bg-muted hover:text-foreground")}>
               <ChevronUp className="h-5 w-5" />
             </button>
             <button type="button" onClick={closePlayer} aria-label="Close player" title="Close player" className={cn(iconButton, "h-9 w-9 text-muted-foreground hover:bg-muted hover:text-foreground")}>
@@ -164,7 +158,6 @@ export default function GlobalAudioPlayer() {
         </div>
       </div>
 
-      <FullPlayer />
     </>
   );
 }

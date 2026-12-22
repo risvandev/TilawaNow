@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useRef, useEffect, useCallback } from 'react';
-import { Verse, Surah } from '@/lib/quran-api';
+import { Verse, Surah, getReciterShortName, reciterFromAudioUrl } from '@/lib/quran-api';
 
 // --- Persisted State Shape ---
 interface PersistedPlaybackState {
@@ -31,8 +31,6 @@ interface AudioPlayerContextType {
     playlist: Verse[];
     currentIndex: number;
     isPlayerVisible: boolean;
-    isFullPlayerOpen: boolean;
-    setFullPlayerOpen: (open: boolean) => void;
     playSurah: (surah: Surah, verses: Verse[], startVerseKey?: string) => void;
     playVerse: (verse: Verse, surah: Surah) => void;
     togglePlay: () => void;
@@ -40,7 +38,8 @@ interface AudioPlayerContextType {
     playPrev: () => void;
     closePlayer: () => void;
     seek: (time: number) => void;
-    setOnPlaylistEnd: (callback: () => void) => void;
+    /** Called when a surah finishes (not on repeat). Returns an unsubscribe function. */
+    onPlaylistEnd: (callback: () => void) => () => void;
     playbackRate: number;
     setPlaybackRate: (rate: number) => void;
     loopMode: 'NONE' | 'SURAH' | 'AYAH';
@@ -49,8 +48,6 @@ interface AudioPlayerContextType {
     preheatAudio: (verse: Verse, target?: 'ACTIVE' | 'INACTIVE' | 'PRIMARY' | 'SECONDARY') => void;
     volume: number;
     setVolume: (v: number) => void;
-    isFocusMode: boolean;
-    setFocusMode: (open: boolean) => void;
     surahCurrentTime: number;
     surahDuration: number;
     seekSurah: (time: number) => void;
@@ -75,8 +72,6 @@ export const AudioPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     const [isLoading, setIsLoading] = useState(false);
     const [currentTime, setCurrentTime] = useState(0);
     const [duration, setDuration] = useState(0);
-    const [isFullPlayerOpen, setFullPlayerOpen] = useState(false);
-    const [isFocusMode, setFocusMode] = useState(false);
 
     const [playlist, setPlaylist] = useState<Verse[]>([]);
     const [currentIndex, setCurrentIndex] = useState(-1);
@@ -100,6 +95,7 @@ export const AudioPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     const tabIdRef = useRef(`tab_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
     const broadcastRef = useRef<BroadcastChannel | null>(null);
     const restoredRef = useRef(false);
+    const playlistEndListeners = useRef(new Set<() => void>());
 
     // Derived state
     const currentVerse = currentIndex >= 0 && currentIndex < playlist.length ? playlist[currentIndex] : null;
@@ -274,10 +270,12 @@ export const AudioPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
         if (!('mediaSession' in navigator) || !currentVerse || !currentSurah) return;
 
         try {
+            const verse = Number(currentVerseKey?.split(':')[1] || 0);
+            const reciterId = reciterFromAudioUrl(currentVerse.audio?.url);
             navigator.mediaSession.metadata = new MediaMetadata({
-                title: `Ayah ${currentVerseKey?.split(':')[1] || ''}`,
-                artist: currentSurah.name_simple,
-                album: 'TilawaNow — Quran',
+                title: `${currentSurah.name_simple}, ${verse ? `verse ${verse}` : 'Bismillah'}`,
+                artist: reciterId ? getReciterShortName(reciterId) : 'TilawaNow',
+                album: 'TilawaNow',
                 artwork: [
                     { src: '/icon-512.png', sizes: '512x512', type: 'image/png' }
                 ]
@@ -520,7 +518,7 @@ export const AudioPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
             setTimeout(() => { isTransitioning.current = false; }, 50);
         } else if (!isProactive) {
             setIsPlaying(false);
-            onPlaylistEndRef.current?.();
+            playlistEndListeners.current.forEach((listener) => listener());
             isTransitioning.current = false;
         }
     }, [currentIndex, playlist, loopMode, playbackRate, prefetchNext, broadcast, currentSurah]);
@@ -791,8 +789,10 @@ export const AudioPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
         }
     }, [isPlaying, currentSurah, currentVerseKey, broadcast]);
 
-    const onPlaylistEndRef = useRef<(() => void) | null>(null);
-    const setOnPlaylistEnd = (cb: () => void) => { onPlaylistEndRef.current = cb; };
+    const onPlaylistEnd = useCallback((listener: () => void) => {
+        playlistEndListeners.current.add(listener);
+        return () => { playlistEndListeners.current.delete(listener); };
+    }, []);
 
     const playPrev = useCallback(() => {
         if (currentIndex - 1 >= 0) {
@@ -825,7 +825,6 @@ export const AudioPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
         setSurahCurrentTime(0);
         setSurahDuration(0);
         verseDurationsRef.current = {};
-        setFullPlayerOpen(false);
         transitionRef.current = null;
         if (rafRef.current) cancelAnimationFrame(rafRef.current);
         localStorage.removeItem(STORAGE_KEY);
@@ -836,10 +835,10 @@ export const AudioPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
         <AudioPlayerContext.Provider value={{
             isPlaying, currentVerseKey, currentSurah, currentVerse, currentWordPosition, isLoading,
             currentTime, duration, playlist, currentIndex,
-            isPlayerVisible, isFullPlayerOpen, setFullPlayerOpen,
+            isPlayerVisible,
             playSurah, playVerse, togglePlay, playNext, playPrev, closePlayer, seek, jumpToIndex,
-            setOnPlaylistEnd, playbackRate, setPlaybackRate, loopMode, setLoopMode, preheatAudio,
-            volume, setVolume, isFocusMode, setFocusMode,
+            onPlaylistEnd, playbackRate, setPlaybackRate, loopMode, setLoopMode, preheatAudio,
+            volume, setVolume,
             surahCurrentTime, surahDuration, seekSurah, unlockAudio
         }}>
             {children}

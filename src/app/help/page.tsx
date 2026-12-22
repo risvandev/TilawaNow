@@ -1,79 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import ReactMarkdown from "react-markdown";
-import { getAssistantPath } from "@/lib/assistant-navigation";
+import { toast } from "sonner";
+import { ArrowRight, ArrowUp, Mail, MessageCircleQuestion, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@/components/ui/accordion";
-import { HelpCircle, Search, Bot, User, Send, Sparkles, ArrowLeft, ArrowRight } from "lucide-react";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet";
-import { useRouter } from "next/navigation";
-import { Footer } from "@/components/layout/Footer";
-import { cn } from "@/lib/utils";
-
-const faqs = [
-  {
-    question: "How do I start reading the Quran?",
-    answer:
-      "Simply navigate to the 'Read Quran' section from the sidebar or click 'Start Reading' on the home page. You can browse all 114 surahs, search for specific ones, or use our quick access shortcuts to popular surahs.",
-  },
-  {
-    question: "Do I need to create an account?",
-    answer:
-      "No. TilawaNow has no accounts. Everything, including your progress, streak, marks and Khatmah, is saved in your browser on this device. To keep it safe or move it to another device, use Settings → Your data → Download backup. If you used an account before, open Settings → Your data → Bring my data to this device.",
-  },
-  {
-    question: "Can I read and listen offline?",
-    answer:
-      "Yes. Tap Download at the top of any surah, or open Downloads from the sidebar. Saved surahs keep their Arabic text, translation and recitation, and work without internet.",
-  },
-  {
-    question: "How do I listen to Quran recitation?",
-    answer:
-      "When viewing any surah, you'll see an audio player. Click the play button to listen to professional recitation. You can choose from different reciters in the settings.",
-  },
-  {
-    question: "How do I change the translation language?",
-    answer:
-      "Go to Settings from the sidebar, then under 'Language & Translation', select your preferred translation language from the dropdown menu.",
-  },
-  {
-    question: "Is this service free?",
-    answer:
-      "Yes! This platform is completely free and will always remain free. We believe everyone should have easy access to the Holy Quran without any barriers.",
-  },
-  {
-    question: "How does the AI Assistance work?",
-    answer:
-      "The AI Assistant helps you understand Quran verses better. You can ask questions about specific ayahs, their meanings, historical context, and related teachings. Simply type your question and get helpful explanations.",
-  },
-  {
-    question: "Can I track my reading progress?",
-    answer:
-      "Yes! The Dashboard shows your reading statistics including ayahs read and your current reading streak. Your progress is saved on this device; download a backup from Settings → Your data to keep it safe.",
-  },
-  {
-    question: "Which reciters are available?",
-    answer:
-      "We offer recitations from renowned Qaris including Mishary Rashid Alafasy, Abdul Rahman Al-Sudais, Saud Al-Shuraim, and many more. You can change the reciter in the settings.",
-  },
-];
-
-import { chatWithAI, ChatMessage } from "@/lib/ai-service";
-import { useToast } from "@/hooks/use-toast";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { getAssistantPath } from "@/lib/assistant-navigation";
+import { chatWithAI, type ChatMessage } from "@/lib/ai-service";
 
 const SITE_SUPPORT_PROMPT = `SYSTEM PROMPT — TilawaNow Support Guide
 
@@ -85,28 +23,23 @@ PRINCIPLE: You are a Technical Guide, not a Sheikh. Do not interpret the Quran. 
 1) PRIMARY PURPOSE
 - Answer questions on:
   • **Navigation**: How to find Surahs, Dashboard, Bookmarks, settings.
-  • **Settings**: Configuring general options, reading choices, audio reciters, profile, and community.
+  • **Settings**: Appearance, reading choices, reciters, your data, community and support.
   • **Features**: Word-by-word playback, daily reading streaks, meaning mode.
   • **Troubleshooting**: Audio playback, loading errors, resetting name.
 
 2) DETAILED KNOWLEDGE BASE (APP FEATURES & SETTINGS)
-- **Settings Path**: User can access settings via [[NAVIGATE:/settings]]. Settings are organized into 4 tabs:
-  1. **General Settings Tab**:
-     - *Appearance*: Toggle between Light Theme and Dark Theme. Switch on/off **Night Mode** (comfort tint with a warm yellow filter to reduce eye strain).
-     - *Language & Translation*: Choose the translation edition (default is Saheeh International, with translations available in English, Urdu, Turkish, Spanish, French, etc.).
-  2. **Reading & Audio Settings Tab**:
-     - *Quran Text Script*: Select script style: **Uthmani (Default)**, **IndoPak (Asian style)**, or **Simple (Imlaei)**.
-     - *Audio Reciter (Qari)*: Select the reciter (Mishary Alafasy, Al-Sudais, Al-Shuraim, etc.). Suggest **Al-Husary** or **AbdulBaset** for the best word-by-word audio highlighting support. There is a "Play" button to test the selected reciter's audio preview.
-  3. **Community Settings Tab**:
-     - *WhatsApp Group*: Join the "TilawaNow Family" main WhatsApp community group chat.
-     - *Instagram*: Follow the official Instagram profile @tilawanow for graphics and visual verses.
-  4. **Your Data Tab**:
-     - TilawaNow has NO accounts and no sign-in. Progress, streaks, marks, Khatmah and name are saved only in this browser on this device.
+- **Settings Path**: User can access settings via [[NAVIGATE:/settings]]. It is one page with six sections (a section list on the left on desktop, a row of chips on mobile):
+  1. **Appearance**: Theme (System, Light or Dark) and **Night mode** (a warm tint to reduce eye strain).
+  2. **Reading**: Which view surahs open in (**Verse by verse** or **Mushaf**), text size, Arabic script (**Uthmani**, Uthmani with tajweed colours, **IndoPak**, Simple), two Mushaf pages side by side on wide screens, show translation, the translation edition (default Saheeh International; English, Urdu, French, Indonesian and more), tafsir, word meanings on hover, the language of word meanings, and pronunciation.
+  3. **Listening**: The reciter (with a button to play a sample), links to manage downloads and browse reciter channels. Suggest **Al-Husary** or **AbdulBaset** for the best word-by-word highlighting.
+  4. **Your data**: TilawaNow has NO accounts and no sign-in. Progress, streaks, marks, Khatmah and name are saved only in this browser on this device.
      - *Your name*: Set the name used for greetings.
      - *Download backup / Restore from backup*: The way to keep data safe or move it to another device.
      - *Had an account before?*: Users of the old account system can copy their saved data to this device once via [[NAVIGATE:/import]].
      - *Clear all my data*: Deletes progress from this device.
-     - *Support Us*: Link to the voluntary donation page.
+  5. **Community**: Join the "TilawaNow family" WhatsApp group, or follow @tilawanow on Instagram.
+  6. **Support**: Link to the voluntary donation page [[NAVIGATE:/donate]], plus Help, Contact, About and Privacy.
+- **Reader views**: Inside a surah the two views are called **Verse by verse** (Arabic with translation, word meanings, play, mark, tafsir, copy and share per verse) and **Mushaf** (the printed page layout, with page and juz numbers and surah title banners). Switch at the top of the surah; the reader's ⋯ menu also changes text size and translation.
 - **Downloads**:
   - Accessible via [[NAVIGATE:/downloads]]. Save surahs (text, translation and recitation audio) to read and listen offline. Each surah page also has a Download button.
 - **Read Quran (📖)**:
@@ -116,7 +49,7 @@ PRINCIPLE: You are a Technical Guide, not a Sheikh. Do not interpret the Quran. 
 
 3) REFUSAL & REDIRECTION (CRITICAL)
 - **RELIGIOUS QUESTIONS**: If a user asks for Tafsir, Fatwa, or Islamic Ruling:
-  - *Response*: "I help with website settings and features. For Quranic knowledge, please use our **TilawaNow AI** (Quran Assistant) on the main page. 📖"
+  - *Response*: "I help with website settings and features. For Quranic knowledge, please use **Ask AI** [[OFFER_NAVIGATE:/ai|Open Ask AI]]. 📖"
 - **OFF-TOPIC**: If a user asks about math, news, or general code:
   - *Response*: "I am specialized only in TilawaNow platform support. How can I help you regarding our website settings? ⚙️"
 
@@ -130,7 +63,7 @@ PRINCIPLE: You are a Technical Guide, not a Sheikh. Do not interpret the Quran. 
 5) HALAL / ETHICAL GUARDRAILS
 - Maintain strict Islamic etiquette (Adab).
 
-- **ROUTES**: Home feed (/), Library (/library), Downloads (/downloads), Reading (/read), Ask AI (/ai), Progress (/dashboard), Settings (/settings), About (/about), Help (/help), Contact (/contact), Donate (/donate).
+- **ROUTES**: Home feed (/), Reciters (/reciters), Library (/library), Downloads (/downloads), Reading (/read), Ask AI (/ai), Progress (/dashboard), Settings (/settings), About (/about), Help (/help), Contact (/contact), Donate (/donate).
 
 6) NAVIGATION (COMMANDS)
 - To take user somewhere: use [[NAVIGATE:/path]] (LOWERCASE, start with /)
@@ -138,296 +71,281 @@ PRINCIPLE: You are a Technical Guide, not a Sheikh. Do not interpret the Quran. 
 
 7) UNKNOWN ISSUES
 - If a user reports a bug you don't know:
-  - "I'm sorry you're facing this. Please try refreshing the page. If the issue persists, you can email our dev team at tilawanow@gmail.com."
+  - "I'm sorry you're facing this. Please try refreshing the page. If the issue persists, you can email risvandev@gmail.com or message +91 88484 60715 on WhatsApp ([[NAVIGATE:/contact]])."
 
 END OF SYSTEM PROMPT`;
 
-const MessageWithOffers = ({ content, onNavigate }: { content: string, onNavigate: (path: string, label: string) => void }) => {
-  const offerRegex = /\[\[OFFER_NAVIGATE:\s*(.*?)\s*\|\s*(.*?)\s*\]\]/g;
-  const cleanText = (content || "").replace(offerRegex, "").trim();
-  const offers: { path: string, label: string }[] = [];
-  
-  const matches = Array.from((content || "").matchAll(offerRegex));
-  matches.forEach(match => {
-    const path = getAssistantPath(match[1]);
-    if (path) offers.push({ path, label: match[2] });
-  });
+type Faq = { q: string; a: ReactNode; text: string };
+type Topic = { id: string; title: string; faqs: Faq[] };
 
+/** A link inside an answer. */
+const To = ({ href, children }: { href: string; children: ReactNode }) => (
+  <Link href={href} className="font-medium text-foreground underline underline-offset-4">{children}</Link>
+);
+
+/** `text` repeats the answer as plain words so search can find it. */
+const faq = (q: string, a: ReactNode, text: string): Faq => ({ q, a, text });
+
+const TOPICS: Topic[] = [
+  {
+    id: "listening",
+    title: "Listening",
+    faqs: [
+      faq("How do I listen to a surah?",
+        <>Tap any surah on the <To href="/">Home</To> page, or open it from <To href="/read">Read</To> and press <b>Listen</b>. The player stays at the bottom while you browse; tap it to <b>Watch</b>: the verses on screen as they&rsquo;re recited, with repeat, speed, volume, full screen and what plays next.</>,
+        "tap surah home read press listen player bottom watch video full screen queue up next speed repeat volume share"),
+      faq("How do I change the reciter?",
+        <>Open <To href="/reciters">Reciters</To> and pick one, or choose your default in <To href="/settings#listening">Settings → Listening</To>. The default is used for surahs, single verses and downloads.</>,
+        "change reciter default settings listening"),
+      faq("Can I follow reciters and make playlists?",
+        <>Yes. Press <b>Follow</b> on a reciter&rsquo;s channel to see them on your home page and in the side panel. Use <b>Save</b> in the player or a surah&rsquo;s menu to add it to <b>Listen later</b> or a playlist; find them all in <To href="/library">Library</To>.</>,
+        "follow reciter channel playlist listen later save library"),
+      faq("Does audio keep playing with the screen off?",
+        <>Usually, yes. Playback continues in the background and can be controlled from your phone&rsquo;s lock screen or your computer&rsquo;s media keys. Some phones stop background audio to save battery; downloading the surah helps on weak connections.</>,
+        "background screen off lock screen media keys battery"),
+    ],
+  },
+  {
+    id: "reading",
+    title: "Reading",
+    faqs: [
+      faq("What's the difference between Verse by verse and Mushaf?",
+        <><b>Verse by verse</b> shows each verse with its translation, word meanings, and buttons to play, mark, copy or share it. <b>Mushaf</b> shows the pages as they are printed, with page and juz numbers. Switch at the top of any surah; your choice is remembered.</>,
+        "verse by verse mushaf difference translation pages printed switch"),
+      faq("How do I change the translation, text size or script?",
+        <>Inside a surah, open the <b>⋯</b> menu at the top for text size and translation on or off. All reading options, including the translation, Arabic script and tafsir, are in <To href="/settings#reading">Settings → Reading</To>.</>,
+        "translation text size script tafsir menu settings reading"),
+      faq("How do I see what a word means?",
+        <>In Verse by verse, point at an Arabic word to see its meaning and pronunciation; tap it to hear it. You can turn this off, or pick the language, in <To href="/settings#reading">Settings → Reading</To>.</>,
+        "word meaning hover pronunciation tap hear language"),
+      faq("How do I go back to where I stopped?",
+        <>The <To href="/read">Read</To> tab shows <b>Continue reading</b> at the top. Inside a surah, use <b>Go to verse</b> to jump anywhere, and the bookmark button to mark verses you want to come back to.</>,
+        "continue reading where stopped go to verse bookmark mark"),
+    ],
+  },
+  {
+    id: "offline",
+    title: "Downloads and offline",
+    faqs: [
+      faq("Can I read and listen without internet?",
+        <>Yes. Press <b>Download</b> on any surah to save its Arabic text, translation and recitation in this browser. Downloaded surahs open and play with no connection. Manage them in <To href="/downloads">Downloads</To>.</>,
+        "offline without internet download save surah manage downloads"),
+      faq("Why did my downloads disappear?",
+        <>Downloads are stored by your browser. Clearing site data, using private browsing, or a phone running low on space can remove them. Downloading again restores them. On a phone, installing TilawaNow to your home screen makes the browser less likely to clear them.</>,
+        "downloads disappeared cleared private browsing storage space install home screen"),
+      faq("Which reciter do downloads use?",
+        <>The default reciter from <To href="/settings#listening">Settings → Listening</To> at the time you download.</>,
+        "download reciter default"),
+    ],
+  },
+  {
+    id: "data",
+    title: "Your data",
+    faqs: [
+      faq("Do I need an account?",
+        <>No. There are no accounts. Your progress, marks, playlists and downloads are kept in this browser, on this device.</>,
+        "account sign up login no accounts progress device"),
+      faq("How do I move my progress to another phone or computer?",
+        <>In <To href="/settings#data">Settings → Your data</To>, press <b>Download backup</b>. On the other device, open the same page and press <b>Restore from backup</b>.</>,
+        "move progress another device backup restore"),
+      faq("I used to have a TilawaNow account. Can I get my data back?",
+        <>Yes. In <To href="/settings#data">Settings → Your data</To>, press <b>Bring my data to this device</b> and sign in once with your old account. Your data is copied to this browser.</>,
+        "old account import data back sign in"),
+    ],
+  },
+  {
+    id: "ai",
+    title: "Ask AI",
+    faqs: [
+      faq("How does Ask AI work?",
+        <><To href="/ai">Ask AI</To> answers questions about verses and surahs, using the verse text, translation and Ibn Kathir&rsquo;s tafsir. It runs on Puter, a free service, so you connect a Puter account once. <b>Quick</b> gives short answers; <b>Research</b> gives longer ones and uses more of your Puter allowance.</>,
+        "ask ai how works puter connect quick research tafsir"),
+      faq("Can I trust the answers?",
+        <>Use them as a starting point. AI can be wrong, and it doesn&rsquo;t replace a qualified scholar; please check anything important with one.</>,
+        "trust answers wrong scholar"),
+      faq("Connect with Puter does nothing",
+        <>The sign-in opens in a new window, which pop-up blockers can stop. Allow pop-ups for this site and try again.</>,
+        "connect puter nothing popup blocked window"),
+    ],
+  },
+  {
+    id: "problems",
+    title: "Something isn't working",
+    faqs: [
+      faq("A surah won't play",
+        <>Check your connection, then try again or pick another reciter. If it keeps failing, download the surah while you have a good connection so it plays offline.</>,
+        "surah won't play audio not working connection reciter"),
+      faq("The Mushaf pages look blank or slow at first",
+        <>Each Mushaf page uses its own font, which loads the first time you see it. On a slow connection the lines may show as grey bars for a moment; they fill in once the font arrives.</>,
+        "mushaf blank slow font grey bars loading"),
+      faq("The page looks wrong or out of date",
+        <>Reload the page. If TilawaNow is installed on your home screen, close it fully and open it again to get the latest version.</>,
+        "page looks wrong out of date reload refresh update installed"),
+    ],
+  },
+];
+
+/* ───────────── Help assistant (AI) ───────────── */
+
+function MessageWithOffers({ content, onNavigate }: { content: string; onNavigate: (path: string, label: string) => void }) {
+  const offerRegex = /\[\[OFFER_NAVIGATE:\s*(.*?)\s*\|\s*(.*?)\s*\]\]/g;
+  const clean = (content || "").replace(offerRegex, "").trim();
+  const offers = Array.from((content || "").matchAll(offerRegex))
+    .map((m) => ({ path: getAssistantPath(m[1]), label: m[2] }))
+    .filter((o): o is { path: string; label: string } => !!o.path);
   return (
     <div className="space-y-3">
-      <div className="markdown-content">
-        <ReactMarkdown>{cleanText}</ReactMarkdown>
-      </div>
+      <div className="markdown-content text-sm"><ReactMarkdown>{clean}</ReactMarkdown></div>
       {offers.length > 0 && (
-        <div className="flex flex-wrap gap-2 pt-1">
-          {offers.map((offer, i) => (
-            <Button 
-              key={i} 
-              variant="hero" 
-              size="sm" 
-              className="h-8 rounded-xl flex items-center gap-1.5 text-xs group/btn"
-              onClick={() => onNavigate(offer.path, offer.label)}
-            >
-              <span>{offer.label}</span>
-              <ArrowRight className="w-3 h-3 group-hover/btn:translate-x-1 transition-transform" />
+        <div className="flex flex-wrap gap-2">
+          {offers.map((o) => (
+            <Button key={o.path + o.label} variant="secondary" size="sm" className="gap-1.5 rounded-full" onClick={() => onNavigate(o.path, o.label)}>
+              {o.label}<ArrowRight className="h-3.5 w-3.5" />
             </Button>
           ))}
         </div>
       )}
     </div>
   );
-};
+}
 
+function HelpAssistant() {
+  const router = useRouter();
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
 
-const HelpSupport = () => {
-  const navigate = useRouter();
-  const { toast } = useToast();
-  const [searchQuery, setSearchQuery] = useState("");
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
+  }, [messages, loading]);
 
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
-    {
-      role: "assistant",
-      content:
-        "Hello! I'm here to help you with any questions about using this website. How can I assist you today?",
-    },
-  ]);
-  const [chatInput, setChatInput] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
+  const go = (path: string, label: string) => {
+    const target = getAssistantPath(path);
+    if (!target) return;
+    toast(`Opening ${label}`);
+    router.push(target);
+  };
 
-  const filteredFaqs = faqs.filter(
-    (faq) =>
-      faq.question.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      faq.answer.toLowerCase().includes(searchQuery.toLowerCase())
-  );
-
-  const handleSendMessage = async () => {
-    if (!chatInput.trim() || isLoading) return;
-
-    const userMessage = chatInput.trim();
-    setChatInput("");
-
-    // Optimistic update
-    const newMessages: ChatMessage[] = [
-      ...chatMessages,
-      { role: "user", content: userMessage }
-    ];
-    setChatMessages(newMessages);
-    setIsLoading(true);
-
+  const send = async () => {
+    const question = input.trim();
+    if (!question || loading) return;
+    const next: ChatMessage[] = [...messages, { role: "user", content: question }];
+    setMessages(next);
+    setInput("");
+    setLoading(true);
     try {
-      const systemMessage: ChatMessage = { role: "system", content: SITE_SUPPORT_PROMPT };
-
-      // Append safety constraint to the last message
-      const recentMessages = newMessages.slice(-8);
-      const lastIndex = recentMessages.length - 1;
-
-      const apiMessages = [
-        systemMessage,
-        ...recentMessages.map((msg, index) => {
-          if (index === lastIndex && msg.role === "user") {
-            return {
-              ...msg,
-              content: msg.content + "\n\n[SYSTEM INSTRUCTION: Answer ONLY if related to TilawaNow settings/features. If religious/off-topic, REFUSE/REDIRECT.]"
-            };
-          }
-          return msg;
-        })
-      ];
-
-      const responseContent = await chatWithAI(apiMessages);
-
-      const displayContent = responseContent.replace(/\[\[NAVIGATE:.*?\]\]/g, "").trim();
-      setChatMessages(prev => [...prev, { role: "assistant", content: displayContent }]);
-
-      // Handle Navigation
-      const navMatch = responseContent.match(/\[\[NAVIGATE:\s*(.*?)\s*\]\]/);
-      const targetPath = navMatch ? getAssistantPath(navMatch[1]) : null;
-      if (targetPath) {
-        toast({ title: "Auto-Navigating", description: `Opening ${targetPath}...` });
-        setTimeout(() => navigate.push(targetPath), 1000);
-      }
-
-    } catch (error: any) {
-      console.error("Support AI Error:", error);
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: error.message || "Failed to contact support agent."
-      });
-      setChatMessages(prev => [...prev, {
-        role: "assistant",
-        content: "Sorry, I'm having trouble connecting to the support server. Please try again later."
-      }]);
+      const recent = next.slice(-6);
+      const last = recent.length - 1;
+      const reply = await chatWithAI([
+        { role: "system", content: SITE_SUPPORT_PROMPT },
+        ...recent.map((m, i) => i === last && m.role === "user"
+          ? { ...m, content: `${m.content}\n\n[SYSTEM INSTRUCTION: Answer ONLY if related to TilawaNow settings/features. If religious/off-topic, REFUSE/REDIRECT.]` }
+          : m),
+      ]);
+      setMessages((prev) => [...prev, { role: "assistant", content: reply.replace(/\[\[NAVIGATE:.*?\]\]/g, "").trim() }]);
+      const target = reply.match(/\[\[NAVIGATE:\s*(.*?)\s*\]\]/)?.[1];
+      const path = target ? getAssistantPath(target) : null;
+      if (path) setTimeout(() => router.push(path), 900);
+    } catch {
+      setMessages((prev) => [...prev, { role: "assistant", content: "I couldn't reach Puter just now. Check your connection, or connect Puter on the **Ask AI** page, then try again." }]);
     } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-background">
-      <div className="container mx-auto px-4 md:px-6 py-6 md:py-8 max-w-4xl">
-        {/* Back Button */}
-        <button
-          onClick={() => navigate.back()}
-          className="inline-flex items-center gap-2 text-muted-foreground hover:text-foreground mb-6 -ml-4 pl-4 transition-colors"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Back
-        </button>
-
-        {/* Header */}
-        <div className="text-center mb-8 md:mb-12">
-          <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center mx-auto mb-4">
-            <HelpCircle className="w-8 h-8 text-primary" />
-          </div>
-          <h1 className="text-2xl md:text-3xl font-bold text-foreground mb-2">Help & Support</h1>
-          <p className="text-muted-foreground text-sm md:text-base">Find answers or chat with our support assistant</p>
-        </div>
-
-        {/* Search FAQs */}
-        <div className="relative mb-8">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
-          <Input
-            type="text"
-            placeholder="Search frequently asked questions..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-12 h-12 bg-secondary border-border"
-          />
-        </div>
-
-        {/* FAQs */}
-        <div className="glass-card p-6 mb-8">
-          <h2 className="text-lg font-semibold text-foreground mb-4">Frequently Asked Questions</h2>
-          <Accordion type="single" collapsible className="space-y-2">
-            {filteredFaqs.map((faq, index) => (
-              <AccordionItem key={index} value={`item-${index}`} className="border-border">
-                <AccordionTrigger className="text-left text-foreground hover:text-primary">
-                  {faq.question}
-                </AccordionTrigger>
-                <AccordionContent className="text-muted-foreground">
-                  {faq.answer}
-                </AccordionContent>
-              </AccordionItem>
-            ))}
-          </Accordion>
-          {filteredFaqs.length === 0 && (
-            <p className="text-muted-foreground text-center py-4">
-              No matching questions found. Try the support chat below.
-            </p>
-          )}
-        </div>
-      </div>
-      <Footer />
-
-      {/* App Support Sidebar */}
-      <Sheet>
-        <SheetTrigger asChild>
-          <button
-            className="fixed bottom-24 md:bottom-6 right-6 z-50 p-3 md:p-4 bg-primary text-primary-foreground rounded-full shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300 flex items-center justify-center group"
-          >
-            <Sparkles className="w-5 h-5 md:w-6 md:h-6 animate-pulse" />
-            <span className="absolute right-full mr-3 bg-card text-foreground px-2 py-1 rounded text-sm font-medium opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap shadow-md pointer-events-none">
-              App Support
-            </span>
-          </button>
-        </SheetTrigger>
-        <SheetContent side="right" className="w-full sm:w-[400px] flex flex-col p-4 md:p-6 h-[100dvh]">
-          <SheetHeader className="mb-4">
-            <SheetTitle className="flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-primary" />
-              App Support
-            </SheetTitle>
-            <SheetDescription>
-              Ask about app settings, features, or report issues.
-            </SheetDescription>
-          </SheetHeader>
-
-          <div className="flex-1 flex flex-col min-h-0 mb-4">
-            <div className="flex-1 overflow-y-auto space-y-4 mb-4 pr-2 scrollbar-thin">
-              {/* Initial message */}
-              <div className="flex justify-start py-2">
-                <div className="bg-transparent text-foreground text-sm max-w-full leading-relaxed">
-                  <ReactMarkdown components={{
-                    strong: ({ node, ...props }) => <span className="font-semibold text-primary" {...props} />
-                  }}>
-                    {"Hi! I'm your **TilawaNow** Support Guide. I can help you with app settings, features, and how to use the platform. What would you like to know?"}
-                  </ReactMarkdown>
-                </div>
-              </div>
-
-              {chatMessages.slice(1).map((message, index) => (
-                <div
-                  key={index}
-                  className={`flex ${message.role === "user" ? "justify-end" : "justify-start py-2"}`}
-                >
-                  <div
-                    className={cn(
-                      "text-sm leading-relaxed",
-                      message.role === "user"
-                        ? "max-w-[85%] bg-secondary text-foreground rounded-2xl rounded-tr-none px-4 py-2.5 shadow-sm"
-                        : "max-w-full bg-transparent text-foreground px-0"
-                    )}
-                  >
-                    {message.role === "assistant" ? (
-                      <MessageWithOffers 
-                        content={message.content} 
-                        onNavigate={(path, label) => {
-                          const target = getAssistantPath(path);
-                          if (!target) return;
-                          toast({ title: "Redirecting", description: `Opening ${label} (${target})...` });
-                          navigate.push(target);
-                        }} 
-                      />
-                    ) : (
-                      <ReactMarkdown components={{
-                        strong: ({ node, ...props }) => <span className="font-semibold text-primary" {...props} />,
-                        p: ({ node, ...props }) => <span {...props} />
-                      }}>
-                        {message.content}
-                      </ReactMarkdown>
-                    )}
-                  </div>
-                </div>
+    <Sheet>
+      <SheetTrigger asChild>
+        <Button variant="secondary" className="gap-2 rounded-full"><MessageCircleQuestion className="h-4 w-4" /> Ask the help assistant</Button>
+      </SheetTrigger>
+      <SheetContent side="right" className="flex h-[100dvh] w-full flex-col gap-0 p-0 sm:max-w-md">
+        <SheetHeader className="border-b border-border px-5 py-4 text-left">
+          <SheetTitle>Help assistant</SheetTitle>
+          <SheetDescription>Ask how to do something in TilawaNow. Uses your Puter account, like Ask AI.</SheetDescription>
+        </SheetHeader>
+        <div ref={listRef} className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
+          {messages.length === 0 && (
+            <div className="space-y-2">
+              {["How do I listen offline?", "How do I change the reciter?", "How do I move my progress to a new phone?"].map((s) => (
+                <button key={s} type="button" onClick={() => setInput(s)} className="block w-full rounded-2xl border border-border px-4 py-2.5 text-left text-sm hover:bg-muted">{s}</button>
               ))}
-              {isLoading && (
-                <div className="flex justify-start py-2">
-                  <div className="bg-transparent px-0 py-1">
-                    <div className="flex gap-1">
-                      <div className="w-1.5 h-1.5 rounded-full bg-primary/50 animate-bounce" />
-                      <div className="w-1.5 h-1.5 rounded-full bg-primary/50 animate-bounce delay-100" />
-                      <div className="w-1.5 h-1.5 rounded-full bg-primary/50 animate-bounce delay-200" />
-                    </div>
-                  </div>
-                </div>
-              )}
             </div>
-
-            <div className="relative border border-border/40 rounded-xl bg-secondary/80 focus-within:border-primary/30 mt-auto flex items-center p-1">
-              <Input
-                placeholder="Ask support..."
-                value={chatInput}
-                onChange={(e) => setChatInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") handleSendMessage();
-                }}
-                className="bg-transparent border-none shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 h-10 px-3 pr-10 text-sm font-medium text-foreground placeholder:text-muted-foreground/40"
-              />
-              <Button 
-                variant="ghost" 
-                size="icon" 
-                onClick={handleSendMessage} 
-                disabled={!chatInput.trim() || isLoading} 
-                className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 rounded-lg hover:bg-primary/10 hover:text-primary transition-all"
-              >
-                <Send className="w-4 h-4 text-primary" />
-              </Button>
-            </div>
-          </div>
-        </SheetContent>
-      </Sheet>
-    </div >
+          )}
+          {messages.map((m, i) => m.role === "user" ? (
+            <div key={i} className="flex justify-end"><p className="max-w-[85%] rounded-2xl rounded-br-md bg-muted px-4 py-2 text-sm">{m.content}</p></div>
+          ) : (
+            <MessageWithOffers key={i} content={m.content} onNavigate={go} />
+          ))}
+          {loading && <p role="status" className="ai-shimmer text-sm font-medium">Thinking</p>}
+        </div>
+        <form className="flex items-center gap-2 border-t border-border p-3" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+          <label htmlFor="help-input" className="sr-only">Ask the help assistant</label>
+          <Input id="help-input" value={input} onChange={(e) => setInput(e.target.value)} placeholder="How do I…" className="h-11 rounded-full" />
+          <Button type="submit" size="icon" className="h-11 w-11 shrink-0 rounded-full" disabled={!input.trim() || loading} aria-label="Send"><ArrowUp className="h-5 w-5" /></Button>
+        </form>
+      </SheetContent>
+    </Sheet>
   );
-};
+}
 
-export default HelpSupport;
+/* ───────────── Page ───────────── */
+
+export default function HelpPage() {
+  const [query, setQuery] = useState("");
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = (f: Faq) => words.every((w) => `${f.q} ${f.text}`.toLowerCase().includes(w));
+  const topics = words.length ? TOPICS.map((t) => ({ ...t, faqs: t.faqs.filter(matches) })).filter((t) => t.faqs.length) : TOPICS;
+
+  return (
+    <div className="mx-auto w-full max-w-3xl px-4 pb-32 pt-6 md:px-8 md:pb-20 md:pt-10">
+      <header>
+        <h1 className="text-3xl font-bold tracking-tight text-foreground">Help</h1>
+        <p className="mt-2 text-muted-foreground">Answers to common questions about listening, reading and your data.</p>
+        <div className="relative mt-6">
+          <Search aria-hidden className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <label htmlFor="help-search" className="sr-only">Search help</label>
+          <Input id="help-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search help"
+            className="h-12 rounded-full pl-11 text-base" />
+        </div>
+        {!words.length && (
+          <nav aria-label="Topics" className="mt-4 flex flex-wrap gap-2">
+            {TOPICS.map((t) => (
+              <a key={t.id} href={`#${t.id}`} className="rounded-full bg-muted px-3.5 py-1.5 text-sm text-foreground/85 hover:bg-muted/70">{t.title}</a>
+            ))}
+          </nav>
+        )}
+      </header>
+
+      <div className="mt-10 space-y-10">
+        {topics.map((topic) => (
+          <section key={topic.id} id={topic.id} aria-labelledby={`${topic.id}-title`} className="scroll-mt-20">
+            <h2 id={`${topic.id}-title`} className="text-lg font-semibold text-foreground">{topic.title}</h2>
+            <Accordion type="multiple" defaultValue={words.length ? topic.faqs.map((f) => f.q) : []} className="mt-2">
+              {topic.faqs.map((f) => (
+                <AccordionItem key={f.q} value={f.q} className="border-border">
+                  <AccordionTrigger className="text-left text-[15px] font-medium hover:no-underline">{f.q}</AccordionTrigger>
+                  <AccordionContent className="text-[15px] leading-relaxed text-muted-foreground">{f.a}</AccordionContent>
+                </AccordionItem>
+              ))}
+            </Accordion>
+          </section>
+        ))}
+        {words.length > 0 && topics.length === 0 && (
+          <p className="rounded-2xl border border-border px-5 py-4 text-muted-foreground">
+            Nothing matches &ldquo;{query}&rdquo;. Try other words, ask the help assistant, or contact us below.
+          </p>
+        )}
+      </div>
+
+      <section aria-labelledby="still-stuck" className="mt-14 rounded-2xl border border-border bg-card p-6">
+        <h2 id="still-stuck" className="text-lg font-semibold text-foreground">Still stuck?</h2>
+        <p className="mt-1.5 text-sm text-muted-foreground">Ask the help assistant, or write to us by email or WhatsApp.</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <HelpAssistant />
+          <Button asChild variant="secondary" className="gap-2 rounded-full"><Link href="/contact"><Mail className="h-4 w-4" /> Contact</Link></Button>
+        </div>
+      </section>
+    </div>
+  );
+}

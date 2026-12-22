@@ -1,13 +1,15 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { BookmarkCheck, ChevronRight, Download, Flame, History, Loader2, Pause, Play, RotateCcw } from "lucide-react";
+import { BookmarkCheck, ChevronRight, Clock, Download, Flame, History, ListMusic, Loader2, Pause, Play, Plus, RotateCcw } from "lucide-react";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { SurahCard } from "@/components/listen/SurahCard";
+import { SurahCover } from "@/components/listen/SurahCover";
 import { CardGrid } from "@/components/listen/Shelf";
 import { useSurahActions } from "@/components/listen/useSurahActions";
 import { useBookmarks } from "@/contexts/BookmarksContext";
@@ -16,7 +18,7 @@ import { useKhatmah } from "@/contexts/KhatmahContext";
 import { useAudioPlayer } from "@/contexts/AudioPlayerContext";
 import { useSurahs } from "@/hooks/use-quran-queries";
 import { getReciterShortName } from "@/lib/quran-api";
-import { removeListening } from "@/lib/user-data/model";
+import { LISTEN_LATER_ID, MAX_PLAYLIST_NAME, createPlaylist, removeListening, type Playlist } from "@/lib/user-data/model";
 import { updateUserData, useUserData } from "@/lib/user-data/store";
 
 const KHATMAH_TOTAL_SURAHS = 114;
@@ -24,7 +26,10 @@ const KHATMAH_TOTAL_SURAHS = 114;
 export default function LibraryPage() {
   const { data: surahs = [] } = useSurahs();
   const { cardProps } = useSurahActions();
-  const { listening } = useUserData();
+  const { listening, playlists } = useUserData();
+  const router = useRouter();
+  const [creating, setCreating] = useState(false);
+  const [newName, setNewName] = useState("");
   const { marks, userStats } = useBookmarks();
   const { records } = useDownloads();
   const { isKhatmahActive, currentProgress, isLoading: khatmahLoading, startKhatmah, stopKhatmah, restartKhatmah } = useKhatmah();
@@ -104,6 +109,45 @@ export default function LibraryPage() {
           </div>
         </div>
       </div>
+
+      {/* Playlists */}
+      <section id="playlists" className="mt-12 scroll-mt-20" aria-labelledby="playlists-heading">
+        <div className="mb-4 flex items-center gap-3">
+          <ListMusic className="h-5 w-5" aria-hidden />
+          <h2 id="playlists-heading" className="text-xl font-bold tracking-tight text-foreground">Playlists</h2>
+          {!creating && (
+            <button type="button" onClick={() => setCreating(true)} className="ml-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+              <Plus className="h-4 w-4" />New playlist
+            </button>
+          )}
+        </div>
+        {creating && (
+          <form
+            className="mb-6 flex flex-wrap items-center gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!newName.trim()) return;
+              let id = "";
+              updateUserData((data) => { const [next, created] = createPlaylist(data, newName); id = created; return next; });
+              setCreating(false);
+              setNewName("");
+              if (id) router.push(`/playlist/${id}`);
+            }}
+          >
+            <label htmlFor="library-new-playlist" className="sr-only">Playlist name</label>
+            <input id="library-new-playlist" autoFocus value={newName} maxLength={MAX_PLAYLIST_NAME} onChange={(e) => setNewName(e.target.value)} placeholder="Playlist name" className="h-10 min-w-0 flex-1 rounded-lg border border-border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring sm:max-w-sm" />
+            <button type="submit" disabled={!newName.trim()} className="h-10 rounded-full bg-foreground px-4 text-sm font-medium text-background disabled:opacity-50">Create</button>
+            <button type="button" onClick={() => setCreating(false)} className="h-10 rounded-full px-4 text-sm font-medium hover:bg-muted">Cancel</button>
+          </form>
+        )}
+        <CardGrid>
+          <PlaylistTile
+            playlist={playlists.find((p) => p.id === LISTEN_LATER_ID) ?? { id: LISTEN_LATER_ID, name: "Listen later", items: [], created_at: "", updated_at: "" }}
+            surahs={byId}
+          />
+          {playlists.filter((p) => p.id !== LISTEN_LATER_ID).map((p) => <PlaylistTile key={p.id} playlist={p} surahs={byId} />)}
+        </CardGrid>
+      </section>
 
       {/* Listening history */}
       <section className="mt-12" aria-labelledby="history">
@@ -189,6 +233,29 @@ export default function LibraryPage() {
         <ChevronRight className="h-5 w-5 text-muted-foreground group-hover:text-foreground" aria-hidden />
       </Link>
     </div>
+  );
+}
+
+function PlaylistTile({ playlist, surahs }: { playlist: Playlist; surahs: Map<number, import("@/lib/quran-api").Surah> }) {
+  const first = surahs.get(playlist.items[0]?.surah_id ?? 0);
+  const later = playlist.id === LISTEN_LATER_ID;
+  return (
+    <Link href={`/playlist/${playlist.id}`} className="group block min-w-0 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <div className="relative">
+        {first ? (
+          <SurahCover surah={first} className="aspect-video rounded-xl" />
+        ) : (
+          <div className="grid aspect-video place-items-center rounded-xl bg-muted text-muted-foreground">
+            {later ? <Clock className="h-8 w-8" /> : <ListMusic className="h-8 w-8" />}
+          </div>
+        )}
+        <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-md bg-black/75 px-1.5 py-0.5 text-xs font-medium text-white">
+          <ListMusic className="h-3 w-3" aria-hidden />{playlist.items.length}
+        </span>
+      </div>
+      <p className="mt-3 truncate text-[15px] font-semibold text-foreground">{playlist.name}</p>
+      <p className="text-sm text-muted-foreground">{playlist.items.length} {playlist.items.length === 1 ? "recitation" : "recitations"}</p>
+    </Link>
   );
 }
 

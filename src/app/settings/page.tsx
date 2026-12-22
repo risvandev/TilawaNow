@@ -1,744 +1,362 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useRouter, useSearchParams, usePathname } from "next/navigation";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { useTheme } from "next-themes";
+import { toast } from "sonner";
+import { ArrowLeft, ChevronDown, Download, HandHeart, HelpCircle, Info, Instagram, Loader2, Mail, Minus, Play, Plus, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
-
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Settings as SettingsIcon, Moon, Sun, User, BookOpen, Volume2, Play, Loader2, Square, ChevronLeft, ChevronRight, ChevronDown, Heart, HelpCircle, Mail, Users, Instagram } from "lucide-react";
-import { useTheme } from "next-themes";
-import { useToast } from "@/hooks/use-toast";
-import { getTranslationsByLanguage, AVAILABLE_RECITERS, DEFAULT_RECITER_ID, getPreferredReciterId, setPreferredReciterId, AVAILABLE_TRANSLATIONS, AVAILABLE_WBW_LANGUAGES } from "@/lib/quran-api";
 import { YourDataPanel } from "@/components/settings/YourDataPanel";
+import { AVAILABLE_RECITERS, AVAILABLE_TRANSLATIONS, AVAILABLE_WBW_LANGUAGES, getPreferredReciterId, setPreferredReciterId } from "@/lib/quran-api";
+import { useSmartBack } from "@/hooks/use-smart-back";
+import { cn } from "@/lib/utils";
 
-declare global {
-  interface Window {
-    testAudioInstance: HTMLAudioElement | null;
-  }
+/** Keep in step with the reader's text sizes. */
+const TEXT_SIZES = [0.85, 1, 1.15, 1.3, 1.5];
+
+const SCRIPTS = [
+  { value: "text_uthmani", label: "Uthmani" },
+  { value: "text_uthmani_tajweed", label: "Uthmani with tajweed colours" },
+  { value: "text_indopak", label: "IndoPak" },
+  { value: "text_imlaei", label: "Simple (Imla'i)" },
+];
+
+const TAFSIRS = [
+  { value: "169", label: "Ibn Kathir, English" },
+  { value: "164", label: "Ibn Kathir, Urdu" },
+  { value: "14", label: "Ibn Kathir, Arabic" },
+  { value: "16", label: "Al-Jalalayn, Arabic" },
+  { value: "91", label: "Al-Waseet, Arabic" },
+];
+
+const SECTIONS = [
+  { id: "appearance", label: "Appearance" },
+  { id: "reading", label: "Reading" },
+  { id: "listening", label: "Listening" },
+  { id: "data", label: "Your data" },
+  { id: "community", label: "Community" },
+  { id: "support", label: "Support" },
+] as const;
+
+/** Old links used ?tab=general|reading|community|profile. */
+const OLD_TABS: Record<string, string> = { general: "appearance", reading: "reading", community: "community", profile: "data" };
+
+function readPref(key: string, fallback: string) {
+  try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; }
+}
+function savePref(key: string, value: string) {
+  try { localStorage.setItem(key, value); } catch { /* storage full or blocked */ }
 }
 
-const Settings = () => {
-  const { toast } = useToast();
-  const navigate = useRouter();
+/** A setting stored in localStorage, read after mount so the server render matches. */
+function usePref(key: string, fallback: string) {
+  const [value, setValue] = useState(fallback);
+  useEffect(() => setValue(readPref(key, fallback)), [key, fallback]);
+  const set = (next: string) => { setValue(next); savePref(key, next); };
+  return [value, set] as const;
+}
+
+function Row({ title, description, children, htmlFor }: { title: string; description?: ReactNode; children: ReactNode; htmlFor?: string }) {
+  return (
+    <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-8">
+      <div className="min-w-0">
+        <label htmlFor={htmlFor} className="text-sm font-medium text-foreground">{title}</label>
+        {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
+      </div>
+      <div className="shrink-0">{children}</div>
+    </div>
+  );
+}
+
+function Group({ children }: { children: ReactNode }) {
+  return <div className="divide-y divide-border rounded-2xl border border-border bg-card">{children}</div>;
+}
+
+function Section({ id, title, description, children }: { id: string; title: string; description?: string; children: ReactNode }) {
+  return (
+    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-24">
+      <h2 id={`${id}-title`} className="text-lg font-semibold text-foreground">{title}</h2>
+      {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
+      <div className="mt-4 space-y-4">{children}</div>
+    </section>
+  );
+}
+
+function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; label: string }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="inline-flex rounded-full bg-muted p-1">
+      {options.map((option) => (
+        <button key={option.value} type="button" role="radio" aria-checked={value === option.value}
+          onClick={() => onChange(option.value)}
+          className={cn("rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            value === option.value ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * A native select: it opens the system list in place, never locks or moves
+ * the page, and uses the phone's own picker on mobile.
+ */
+function NativeSelect({ id, value, onChange, children, className }: { id: string; value: string; onChange: (value: string) => void; children: ReactNode; className?: string }) {
+  return (
+    <div className={cn("relative w-full sm:w-64", className)}>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)}
+        className="h-10 w-full cursor-pointer appearance-none truncate rounded-xl border border-input bg-background pl-3 pr-9 text-sm text-foreground transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        {children}
+      </select>
+      <ChevronDown aria-hidden className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+    </div>
+  );
+}
+
+export default function SettingsPage() {
+  const handleBack = useSmartBack("/");
   const { theme, setTheme } = useTheme();
-  const [translationId, setTranslationId] = useState("20"); // Default to Saheeh International
-  const searchParams = useSearchParams();
-  const pathname = usePathname();
-  const tabParam = searchParams.get('tab');
-  const [activeTab, setActiveTab] = useState(tabParam || "general");
+  const [mounted, setMounted] = useState(false);
+  const [active, setActive] = useState<string>("appearance");
+
+  const [nightMode, setNightModePref] = usePref("nightMode", "false");
+  const [readerMode, setReaderMode] = usePref("readerMode", "verses");
+  const [textSize, setTextSize] = usePref("readerTextSize", "1");
+  const [showTranslation, setShowTranslation] = usePref("readerShowTranslation", "true");
+  const [wordMeanings, setWordMeanings] = usePref("readerWordMeanings", "true");
+  const [transliteration, setTransliteration] = usePref("showTransliteration", "true");
+  const [spread, setSpread] = usePref("readerSpread", "true");
+  const [script, setScript] = usePref("quranScript", "text_uthmani");
+  const [translation, setTranslation] = usePref("quranTranslation", "20");
+  const [wbwLanguage, setWbwLanguage] = usePref("wbwLanguage", "en");
+  const [tafsir, setTafsir] = usePref("tafsirId", "169");
+  const [reciterId, setReciterId] = useState(7);
 
   useEffect(() => {
-    const currentTab = searchParams.get('tab');
-    if (currentTab && currentTab !== activeTab) {
-      setActiveTab(currentTab);
+    setMounted(true);
+    setReciterId(getPreferredReciterId());
+    // Jump to a section from an old ?tab= link or a #hash.
+    const params = new URLSearchParams(window.location.search);
+    const target = OLD_TABS[params.get("tab") ?? ""] ?? window.location.hash.slice(1);
+    if (target && SECTIONS.some((s) => s.id === target)) {
+      requestAnimationFrame(() => document.getElementById(target)?.scrollIntoView());
     }
-  }, [searchParams, activeTab]);
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val);
-    const newParams = new URLSearchParams(searchParams.toString());
-    newParams.set('tab', val);
-    navigate.replace(`${pathname}?${newParams.toString()}`, { scroll: false });
-  };
-  const [showMobileDetail, setShowMobileDetail] = useState(false);
-  const [isTranslationDropdownOpen, setIsTranslationDropdownOpen] = useState(false);
-  const [quranScript, setQuranScript] = useState("text_uthmani");
-  const [nightMode, setNightMode] = useState(false);
-  const [reciterId, setReciterId] = useState(DEFAULT_RECITER_ID);
-  const [wbwLanguage, setWbwLanguage] = useState("en");
-  const [showTransliteration, setShowTransliteration] = useState(true);
-  const [tafsirId, setTafsirId] = useState("169"); // Default to Ibn Kathir (en)
-
-  // Audio Preview State
-  const [testAudioPlaying, setTestAudioPlaying] = useState(false);
-  const [testAudioLoading, setTestAudioLoading] = useState(false);
-
-  // Removed Donate Dialog State and Razorpay logic in favor of /donate page
-
-
-  useEffect(() => {
-    // Always load local settings first for settings not stored in Supabase
-    // (like wbwLanguage, showTransliteration, tafsirId, reminderTime)
-    loadLocalSettings();
-
-    // Cleanup test audio on unmount
-    return () => {
-      if (window.testAudioInstance) {
-        window.testAudioInstance.pause();
-        window.testAudioInstance = null;
-      }
-    };
   }, []);
 
-  const loadLocalSettings = () => {
-    // Load reciter preference
-    setReciterId(getPreferredReciterId());
+  // Highlight the section being read in the side list.
+  useEffect(() => {
+    const observer = new IntersectionObserver((entries) => {
+      const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+      if (visible) setActive(visible.target.id);
+    }, { rootMargin: "-20% 0px -70% 0px" });
+    SECTIONS.forEach((s) => { const el = document.getElementById(s.id); if (el) observer.observe(el); });
+    return () => observer.disconnect();
+  }, []);
 
-    // Theme is managed by next-themes natively.
-
-    // Check for saved script preference
-    const savedScript = localStorage.getItem("quranScript");
-    if (savedScript) {
-      setQuranScript(savedScript);
-    }
-
-    // Check for saved translation preference
-    const savedTranslation = localStorage.getItem("quranTranslation");
-    if (savedTranslation) {
-      setTranslationId(savedTranslation);
-    }
-
-    // Check for WBW Language
-    const savedWbw = localStorage.getItem("wbwLanguage");
-    if (savedWbw) setWbwLanguage(savedWbw);
-
-    // Check for Show Transliteration
-    const savedTransliteration = localStorage.getItem("showTransliteration");
-    if (savedTransliteration !== null) setShowTransliteration(savedTransliteration === "true");
-
-    // Check for Tafsir ID
-    const savedTafsir = localStorage.getItem("tafsirId");
-    if (savedTafsir) setTafsirId(savedTafsir);
-
-    // Check for night mode preference
-    const savedNightMode = localStorage.getItem("nightMode") === "true";
-    setNightMode(savedNightMode);
-    if (savedNightMode) {
-      document.body.classList.add("night-mode");
-    } else {
-      document.body.classList.remove("night-mode");
-    }
-
+  const setNightMode = (on: boolean) => {
+    setNightModePref(String(on));
+    document.body.classList.toggle("night-mode", on);
   };
 
-  // Removed updateProfileSetting since settings are strictly local now
+  const sizeIndex = Math.min(TEXT_SIZES.length - 1, Math.max(0, Number(textSize) || 0));
+  const translationsByLanguage = AVAILABLE_TRANSLATIONS.reduce<Record<string, typeof AVAILABLE_TRANSLATIONS>>((groups, t) => {
+    (groups[t.language] ??= []).push(t);
+    return groups;
+  }, {});
 
-  const handleThemeChange = (newTheme: string) => {
-    setTheme(newTheme);
-  };
+  return (
+    <div className="mx-auto w-full max-w-5xl px-4 pb-32 pt-4 md:px-8 md:pb-16 md:pt-8">
+      <button type="button" onClick={handleBack} className="-ml-2 mb-4 inline-flex items-center gap-2 rounded-full px-2 py-1.5 text-sm text-muted-foreground hover:text-foreground md:hidden">
+        <ArrowLeft className="h-4 w-4" /> Back
+      </button>
+      <header className="mb-8">
+        <h1 className="text-2xl font-bold tracking-tight text-foreground md:text-3xl">Settings</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Saved in this browser. Changes apply right away.</p>
+      </header>
 
-  const toggleNightMode = (checked: boolean) => {
-    setNightMode(checked);
-    localStorage.setItem("nightMode", String(checked));
-    if (checked) {
-      document.body.classList.add("night-mode");
-    } else {
-      document.body.classList.remove("night-mode");
+      <div className="md:grid md:grid-cols-[180px_1fr] md:gap-10">
+        <nav aria-label="Settings sections" className="sticky top-14 z-10 -mx-4 mb-6 overflow-x-auto border-b border-border bg-background px-4 py-2 md:top-20 md:mx-0 md:mb-0 md:self-start md:border-0 md:bg-transparent md:p-0">
+          <ul className="flex gap-1 md:flex-col">
+            {SECTIONS.map((s) => (
+              <li key={s.id}>
+                <a href={`#${s.id}`} aria-current={active === s.id ? "true" : undefined}
+                  onClick={(e) => { e.preventDefault(); document.getElementById(s.id)?.scrollIntoView({ behavior: "smooth" }); history.replaceState(null, "", `#${s.id}`); setActive(s.id); }}
+                  className={cn("block whitespace-nowrap rounded-full px-3 py-1.5 text-sm transition-colors md:rounded-lg",
+                    active === s.id ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:text-foreground")}>
+                  {s.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+
+        <div className="min-w-0 space-y-12">
+          <Section id="appearance" title="Appearance">
+            <Group>
+              <Row title="Theme" description="System follows your device.">
+                {mounted ? (
+                  <Segmented label="Theme" value={(theme ?? "system") as "system" | "light" | "dark"} onChange={setTheme}
+                    options={[{ value: "system", label: "System" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
+                ) : <div className="h-9 w-56 rounded-full bg-muted" />}
+              </Row>
+              <Row title="Night mode" description="A warm tint that's easier on the eyes at night." htmlFor="night-mode">
+                <Switch id="night-mode" checked={nightMode === "true"} onCheckedChange={setNightMode} />
+              </Row>
+            </Group>
+          </Section>
+
+          <Section id="reading" title="Reading" description="How surahs open in the reader. The reader's own menu changes these too.">
+            <Group>
+              <Row title="Open surahs in" description="Verse by verse shows the translation; Mushaf shows the printed pages.">
+                <Segmented label="Open surahs in" value={readerMode === "mushaf" ? "mushaf" : "verses"} onChange={setReaderMode}
+                  options={[{ value: "verses", label: "Verse by verse" }, { value: "mushaf", label: "Mushaf" }]} />
+              </Row>
+              <Row title="Text size">
+                <div className="inline-flex items-center gap-1 rounded-full bg-muted p-1">
+                  <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full" aria-label="Smaller text" disabled={sizeIndex === 0} onClick={() => setTextSize(String(sizeIndex - 1))}><Minus className="h-4 w-4" /></Button>
+                  <span className="w-12 text-center text-sm tabular-nums" aria-live="polite">{Math.round(TEXT_SIZES[sizeIndex] * 100)}%</span>
+                  <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full" aria-label="Larger text" disabled={sizeIndex === TEXT_SIZES.length - 1} onClick={() => setTextSize(String(sizeIndex + 1))}><Plus className="h-4 w-4" /></Button>
+                </div>
+              </Row>
+              <Row title="Arabic script" htmlFor="script">
+                <NativeSelect id="script" value={script} onChange={setScript}>
+                  {SCRIPTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                </NativeSelect>
+              </Row>
+              <Row title="Two pages side by side" description="In Mushaf, on wide screens, like an open book." htmlFor="spread">
+                <Switch id="spread" checked={spread !== "false"} onCheckedChange={(on) => setSpread(String(on))} />
+              </Row>
+            </Group>
+
+            <Group>
+              <Row title="Show translation" description="Under each verse in Verse by verse." htmlFor="show-translation">
+                <Switch id="show-translation" checked={showTranslation !== "false"} onCheckedChange={(on) => setShowTranslation(String(on))} />
+              </Row>
+              <Row title="Translation" htmlFor="translation">
+                <NativeSelect id="translation" value={translation} onChange={setTranslation}>
+                  {Object.entries(translationsByLanguage).map(([language, items]) => (
+                    <optgroup key={language} label={language}>
+                      {items.map((t) => <option key={t.id} value={String(t.id)}>{t.name}</option>)}
+                    </optgroup>
+                  ))}
+                </NativeSelect>
+              </Row>
+              <Row title="Tafsir" description="Opened from a verse's tafsir button." htmlFor="tafsir">
+                <NativeSelect id="tafsir" value={tafsir} onChange={setTafsir}>
+                  {TAFSIRS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                </NativeSelect>
+              </Row>
+            </Group>
+
+            <Group>
+              <Row title="Word meanings" description="Point at an Arabic word to see what it means." htmlFor="word-meanings">
+                <Switch id="word-meanings" checked={wordMeanings !== "false"} onCheckedChange={(on) => setWordMeanings(String(on))} />
+              </Row>
+              <Row title="Meanings in" htmlFor="wbw">
+                <NativeSelect id="wbw" value={wbwLanguage} onChange={setWbwLanguage}>
+                  {AVAILABLE_WBW_LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
+                </NativeSelect>
+              </Row>
+              <Row title="Pronunciation" description="Show how each word sounds, with its meaning." htmlFor="transliteration">
+                <Switch id="transliteration" checked={transliteration !== "false"} onCheckedChange={(on) => setTransliteration(String(on))} />
+              </Row>
+            </Group>
+          </Section>
+
+          <Section id="listening" title="Listening">
+            <Group>
+              <Row title="Reciter" description="Used for surahs, verses and downloads. Husary and AbdulBaset follow along word by word best." htmlFor="reciter">
+                <ReciterPicker value={reciterId} onChange={(id) => { setReciterId(id); setPreferredReciterId(id); }} />
+              </Row>
+              <Row title="Downloads" description="Surahs saved for listening and reading offline.">
+                <Button asChild variant="secondary" className="rounded-full"><Link href="/downloads"><Download className="h-4 w-4" /> Manage downloads</Link></Button>
+              </Row>
+              <Row title="Reciter channels" description="Follow reciters to see them on your home page.">
+                <Button asChild variant="secondary" className="rounded-full"><Link href="/reciters">Browse reciters</Link></Button>
+              </Row>
+            </Group>
+          </Section>
+
+          <Section id="data" title="Your data">
+            <YourDataPanel />
+          </Section>
+
+          <Section id="community" title="Community">
+            <Group>
+              <Row title="TilawaNow family on WhatsApp" description="Share reflections and support each other.">
+                <Button asChild variant="secondary" className="rounded-full">
+                  <a href="https://chat.whatsapp.com/Hhd9xE0gFqFEOciGGq6QxS" target="_blank" rel="noopener noreferrer">Join the group</a>
+                </Button>
+              </Row>
+              <Row title="Instagram" description="Daily verses as images.">
+                <Button asChild variant="secondary" className="rounded-full">
+                  <a href="https://www.instagram.com/tilawanow/" target="_blank" rel="noopener noreferrer"><Instagram className="h-4 w-4" /> Follow @tilawanow</a>
+                </Button>
+              </Row>
+            </Group>
+          </Section>
+
+          <Section id="support" title="Support">
+            <Group>
+              <Row title="Support TilawaNow" description="It's free, with no ads or accounts. Donations pay for hosting and new features.">
+                <Button asChild className="rounded-full"><Link href="/donate"><HandHeart className="h-4 w-4" /> Donate</Link></Button>
+              </Row>
+              <nav aria-label="More" className="grid grid-cols-2 gap-1 p-2 sm:grid-cols-4">
+                {[
+                  { href: "/help", label: "Help", icon: HelpCircle },
+                  { href: "/contact", label: "Contact", icon: Mail },
+                  { href: "/about", label: "About", icon: Info },
+                  { href: "/privacy", label: "Privacy", icon: null },
+                ].map(({ href, label, icon: Icon }) => (
+                  <Link key={href} href={href} className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">
+                    {Icon && <Icon className="h-4 w-4" />}{label}
+                  </Link>
+                ))}
+              </nav>
+            </Group>
+          </Section>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ReciterPicker({ value, onChange }: { value: number; onChange: (id: number) => void }) {
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const [state, setState] = useState<"idle" | "loading" | "playing">("idle");
+
+  const stop = () => { audio.current?.pause(); audio.current = null; setState("idle"); };
+  useEffect(() => stop, []);
+  useEffect(() => { stop(); }, [value]);
+
+  const preview = async () => {
+    if (state !== "idle") return stop();
+    setState("loading");
+    try {
+      const response = await fetch(`https://api.quran.com/api/v4/recitations/${value}/by_ayah/1:1`);
+      const url: string | undefined = (await response.json()).audio_files?.[0]?.url;
+      if (!url) throw new Error("No audio");
+      const element = new Audio(url.startsWith("http") ? url : `https://verses.quran.com/${url}`);
+      audio.current = element;
+      element.addEventListener("ended", () => setState("idle"));
+      await element.play();
+      setState("playing");
+    } catch {
+      setState("idle");
+      toast.error("Couldn't play a sample. Check your connection and try again.");
     }
-  };
-
-
-
-
-
-  const handleDonate = () => {
-    navigate.push("/donate");
   };
 
   return (
-    <div className="relative flex-1 min-h-[calc(100vh-4rem)] md:min-h-screen overflow-x-hidden pb-32 md:pb-0">
-      {/* Ambient Mac-like Glows */}
-      <div className="absolute top-0 left-0 w-[50vw] h-[50vh] rounded-full bg-primary/10 blur-[120px] pointer-events-none opacity-60 mix-blend-screen z-0" />
-      <div className="absolute top-[30vh] right-0 w-[40vw] h-[40vh] rounded-full bg-premium-accent/10 blur-[120px] pointer-events-none opacity-50 mix-blend-screen z-0" />
-
-      <div className="relative z-10 container mx-auto px-4 md:px-6 py-4 md:py-8 md:max-w-6xl">
-        {/* Mobile Header (Back + Title Inline) */}
-        <div className="md:hidden flex items-center gap-4 mb-6">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="shrink-0 -ml-2 hover:bg-transparent text-muted-foreground hover:text-foreground"
-            onClick={() => {
-              if (showMobileDetail) {
-                setShowMobileDetail(false);
-              } else {
-                navigate.back();
-              }
-            }}
-          >
-            <ChevronLeft className="w-6 h-6" />
-          </Button>
-          {!showMobileDetail ? (
-            <div>
-              <h1 className="text-xl font-bold text-foreground">Settings</h1>
-            </div>
-          ) : (
-            <div>
-              <h1 className="text-xl font-bold text-foreground capitalize">
-                {activeTab === "profile" ? "Your data" : `${activeTab} Settings`}
-              </h1>
-            </div>
-          )}
-        </div>
-
-        {/* Desktop Header */}
-        <div className="hidden md:block mb-8">
-          <div className="flex items-center gap-4 mb-2">
-            <div className="w-12 h-12 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shadow-inner">
-              <SettingsIcon className="w-6 h-6 text-primary" />
-            </div>
-            <div>
-              <h1 className="text-3xl font-bold text-foreground tracking-tight">System Settings</h1>
-              <p className="text-muted-foreground">Customize your TilawaNow experience</p>
-            </div>
-          </div>
-        </div>
-
-        {/* Unified Mac-like Glass Window */}
-        <div className="md:bg-secondary/40 md:backdrop-blur-3xl md:border md:border-white/[0.08] md:shadow-2xl md:rounded-[2rem] md:overflow-hidden transition-all duration-300">
-          <Tabs
-            value={activeTab}
-            onValueChange={handleTabChange}
-            className="flex flex-col md:flex-row min-h-[600px]"
-          >
-            {/* Mobile Menu List (Visible only on mobile when no detail is open) */}
-            <div className={`${showMobileDetail ? 'hidden' : 'flex'} md:hidden flex-col gap-1 w-full`}>
-              <button
-                onClick={() => { handleTabChange("general"); setShowMobileDetail(true); }}
-                className="flex items-center justify-between p-3 rounded-lg hover:bg-secondary/50 border border-transparent hover:border-border/50 transition-all group"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="p-1.5 bg-primary/5 rounded-md text-primary group-hover:bg-primary/10 transition-colors">
-                    <Moon className="w-5 h-5" />
-                  </div>
-                  <span className="font-medium text-sm text-foreground">Appearance</span>
-                </div>
-                <ChevronRight className="w-4 h-4 text-muted-foreground" />
-              </button>
-
-              <button
-                onClick={() => { handleTabChange("reading"); setShowMobileDetail(true); }}
-                className="flex items-center justify-between p-3 rounded-lg hover:bg-secondary/50 border border-transparent hover:border-border/50 transition-all group"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="p-1.5 bg-primary/5 rounded-md text-primary group-hover:bg-primary/10 transition-colors">
-                    <BookOpen className="w-4 h-4" />
-                  </div>
-                  <span className="font-medium text-sm text-foreground">Reading & Audio</span>
-                </div>
-                <ChevronRight className="w-4 h-4 text-muted-foreground" />
-              </button>
-
-              <button
-                onClick={() => { handleTabChange("community"); setShowMobileDetail(true); }}
-                className="flex items-center justify-between p-3 rounded-lg hover:bg-secondary/50 border border-transparent hover:border-border/50 transition-all group"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="p-1.5 bg-primary/5 rounded-md text-primary group-hover:bg-primary/10 transition-colors">
-                    <Users className="w-4 h-4" />
-                  </div>
-                  <span className="font-medium text-sm text-foreground">Community</span>
-                </div>
-                <ChevronRight className="w-4 h-4 text-muted-foreground" />
-              </button>
-
-              <button
-                onClick={() => { handleTabChange("profile"); setShowMobileDetail(true); }}
-                className="flex items-center justify-between p-3 rounded-lg hover:bg-secondary/50 border border-transparent hover:border-border/50 transition-all group"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="p-1.5 bg-primary/5 rounded-md text-primary group-hover:bg-primary/10 transition-colors">
-                    <User className="w-4 h-4" />
-                  </div>
-                  <span className="font-medium text-sm text-foreground">Your data</span>
-                </div>
-                <ChevronRight className="w-4 h-4 text-muted-foreground" />
-              </button>
-
-              {/* Help & Support (Mobile) */}
-              <button
-                onClick={() => navigate.push("/help")}
-                className="flex items-center justify-between p-3 rounded-lg hover:bg-secondary/50 border border-transparent hover:border-border/50 transition-all group"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="p-1.5 bg-primary/5 rounded-md text-primary group-hover:bg-primary/10 transition-colors">
-                    <HelpCircle className="w-4 h-4" />
-                  </div>
-                  <span className="font-medium text-sm text-foreground">Help & Support</span>
-                </div>
-                <ChevronRight className="w-4 h-4 text-muted-foreground" />
-              </button>
-
-              {/* Contact (Mobile) */}
-              <button
-                onClick={() => navigate.push("/contact")}
-                className="flex items-center justify-between p-3 rounded-lg hover:bg-secondary/50 border border-transparent hover:border-border/50 transition-all group"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="p-1.5 bg-primary/5 rounded-md text-primary group-hover:bg-primary/10 transition-colors">
-                    <Mail className="w-4 h-4" />
-                  </div>
-                  <span className="font-medium text-sm text-foreground">Contact</span>
-                </div>
-                <ChevronRight className="w-4 h-4 text-muted-foreground" />
-              </button>
-
-              {/* Donate Item (Mobile) */}
-              <button
-                onClick={handleDonate}
-                className="flex items-center justify-between p-3 rounded-lg hover:bg-secondary/50 border border-transparent hover:border-border/50 transition-all group mt-2"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="p-1.5 bg-pink-500/10 rounded-md text-pink-500 group-hover:bg-pink-500/20 transition-colors">
-                    <Heart className="w-4 h-4 fill-current" />
-                  </div>
-                  <span className="font-medium text-sm text-foreground">Support Us</span>
-                </div>
-                <ChevronRight className="w-4 h-4 text-muted-foreground" />
-              </button>
-            </div>
-
-            {/* Desktop Sidebar (Hidden on mobile) */}
-            <TabsList className="hidden md:flex flex-col justify-start w-64 bg-black/10 p-4 gap-2 h-auto md:border-r md:border-white/[0.08] shrink-0">
-              <TabsTrigger
-                value="general"
-                className="w-full justify-start gap-3 px-4 py-3 data-[state=active]:bg-primary/20 data-[state=active]:text-primary data-[state=active]:shadow-sm rounded-xl transition-all border border-transparent data-[state=active]:border-primary/20 hover:bg-white/5"
-              >
-                <Moon className="w-5 h-5" />
-                Appearance
-              </TabsTrigger>
-              <TabsTrigger
-                value="reading"
-                className="w-full justify-start gap-3 px-4 py-3 data-[state=active]:bg-primary/20 data-[state=active]:text-primary data-[state=active]:shadow-sm rounded-xl transition-all border border-transparent data-[state=active]:border-primary/20 hover:bg-white/5"
-              >
-                <BookOpen className="w-4 h-4" />
-                Reading & Audio
-              </TabsTrigger>
-              <TabsTrigger
-                value="community"
-                className="w-full justify-start gap-3 px-4 py-3 data-[state=active]:bg-primary/20 data-[state=active]:text-primary data-[state=active]:shadow-sm rounded-xl transition-all border border-transparent data-[state=active]:border-primary/20 hover:bg-white/5"
-              >
-                <Users className="w-4 h-4" />
-                Community
-              </TabsTrigger>
-              <TabsTrigger
-                value="profile"
-                className="w-full justify-start gap-3 px-4 py-3 data-[state=active]:bg-primary/20 data-[state=active]:text-primary data-[state=active]:shadow-sm rounded-xl transition-all border border-transparent data-[state=active]:border-primary/20 hover:bg-white/5"
-              >
-                <User className="w-4 h-4" />
-                Your data
-              </TabsTrigger>
-            </TabsList>
-
-            <div className={`flex-1 min-w-0 p-0 md:p-8 ${showMobileDetail ? 'block' : 'hidden md:block'}`}>
-              {/* General Tab */}
-              <TabsContent value="general" className="mt-0 space-y-6 animate-fade-in">
-                {/* Appearance */}
-                <div className="bg-white/[0.02] border border-white/5 rounded-2xl p-4 md:p-6 shadow-sm relative overflow-hidden hover:bg-white/[0.04] transition-colors duration-300">
-                  <h2 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-                    {theme === "dark" ? <Moon className="w-5 h-5" /> : <Sun className="w-5 h-5" />}
-                    Appearance
-                  </h2>
-                  <div className="space-y-2">
-                    <div>
-                      <label className="font-medium text-foreground">Theme Preference</label>
-                      <p className="text-sm text-muted-foreground mb-2">
-                        Choose how TilawaNow looks on your device
-                      </p>
-                    </div>
-                    <Select value={theme} onValueChange={handleThemeChange}>
-                      <SelectTrigger className="bg-black/20 backdrop-blur-md border-white/10 hover:bg-black/30 transition-colors w-full md:w-64">
-                        <SelectValue placeholder="Select theme" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="system">System (Default)</SelectItem>
-                        <SelectItem value="dark">Dark Theme</SelectItem>
-                        <SelectItem value="light">Light Theme</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="flex items-center justify-between border-t border-border/50 pt-4 mt-4">
-                    <div>
-                      <p className="font-medium text-foreground">Night Mode</p>
-                      <p className="text-sm text-muted-foreground">
-                        Eye comfort filter (warm tint)
-                      </p>
-                    </div>
-                    <Switch checked={nightMode} onCheckedChange={toggleNightMode} />
-                  </div>
-                </div>
-
-
-
-              </TabsContent>
-
-              {/* Reading Tab */}
-              <TabsContent value="reading" className="mt-0 space-y-6 animate-fade-in">
-                {/* Reading Preferences */}
-                <div className="bg-white/[0.02] border border-white/5 rounded-2xl p-4 md:p-6 shadow-sm relative overflow-hidden hover:bg-white/[0.04] transition-colors duration-300">
-                  <h2 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-                    <BookOpen className="w-5 h-5" />
-                    Reading Preferences
-                  </h2>
-                  <div className="space-y-6">
-                    {/* Script Selection */}
-                    <div>
-                      <label className="block text-sm font-medium text-foreground mb-2">
-                        Quran Text Script
-                      </label>
-                      <Select
-                        value={quranScript}
-                        onValueChange={(value) => {
-                          setQuranScript(value);
-                          localStorage.setItem("quranScript", value);
-                          toast({
-                            title: "Script Updated",
-                            description: "Quran script has been updated.",
-                          });
-                        }}
-                      >
-                        <SelectTrigger className="bg-black/20 backdrop-blur-md border-white/10 hover:bg-black/30 transition-colors w-full">
-                          <SelectValue placeholder="Select script style" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="text_uthmani">Uthmani (Default)</SelectItem>
-                          <SelectItem value="text_indopak">IndoPak (Asian)</SelectItem>
-                          <SelectItem value="text_imlaei">Simple (Imlaei)</SelectItem>
-                          <SelectItem value="text_uthmani_tajweed">Uthmani Tajweed (Color-coded)</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    {/* Translation Selection */}
-                    <div>
-                      <label className="block text-sm font-medium text-foreground mb-2">
-                        Translation Language & Author
-                      </label>
-                      <Select
-                        value={translationId}
-                        onValueChange={(value) => {
-                          setTranslationId(value);
-                          localStorage.setItem("quranTranslation", value);
-                          toast({
-                            title: "Translation Updated",
-                            description: "Your translation preference has been saved.",
-                          });
-                        }}
-                      >
-                        <SelectTrigger className="bg-black/20 backdrop-blur-md border-white/10 hover:bg-black/30 transition-colors w-full">
-                          <SelectValue placeholder="Select a translation" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {AVAILABLE_TRANSLATIONS.map((t) => (
-                            <SelectItem key={t.id} value={t.id.toString()}>
-                              {t.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    {/* Word-by-Word Language */}
-                    <div>
-                      <label className="block text-sm font-medium text-foreground mb-2">
-                        Word-by-Word Language
-                      </label>
-                      <Select
-                        value={wbwLanguage}
-                        onValueChange={(value) => {
-                          setWbwLanguage(value);
-                          localStorage.setItem("wbwLanguage", value);
-                          toast({
-                            title: "Word-by-Word Language Updated",
-                            description: "Hover over words to see translations.",
-                          });
-                        }}
-                      >
-                        <SelectTrigger className="bg-black/20 backdrop-blur-md border-white/10 hover:bg-black/30 transition-colors w-full">
-                          <SelectValue placeholder="Select language" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {AVAILABLE_WBW_LANGUAGES.map((l) => (
-                            <SelectItem key={l.code} value={l.code}>
-                              {l.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    {/* Tafsir Selection */}
-                    <div>
-                      <label className="block text-sm font-medium text-foreground mb-2">
-                        Default Scholarly Tafsir
-                      </label>
-                      <Select
-                        value={tafsirId}
-                        onValueChange={(value) => {
-                          setTafsirId(value);
-                          localStorage.setItem("tafsirId", value);
-                          toast({
-                            title: "Tafsir Updated",
-                            description: "Default Tafsir has been updated.",
-                          });
-                        }}
-                      >
-                        <SelectTrigger className="bg-black/20 backdrop-blur-md border-white/10 hover:bg-black/30 transition-colors w-full">
-                          <SelectValue placeholder="Select a Tafsir" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="169">Tafsir Ibn Kathir (English)</SelectItem>
-                          <SelectItem value="16">Tafsir Al-Jalalayn (Arabic)</SelectItem>
-                          <SelectItem value="91">Tafsir Al-Waseet (Arabic)</SelectItem>
-                          <SelectItem value="164">Tafsir Ibn Kathir (Urdu)</SelectItem>
-                          <SelectItem value="14">Tafsir Ibn Kathir (Arabic)</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    {/* Show Transliteration Toggle */}
-                    <div className="flex items-center justify-between py-2">
-                      <div>
-                        <h3 className="text-sm font-medium text-foreground">Show Transliteration</h3>
-                        <p className="text-xs text-muted-foreground mt-1">Show English pronunciation in word tooltips</p>
-                      </div>
-                      <Switch
-                        checked={showTransliteration}
-                        onCheckedChange={(checked) => {
-                          setShowTransliteration(checked);
-                          localStorage.setItem("showTransliteration", String(checked));
-                        }}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Audio Preferences */}
-                <div className="bg-white/[0.02] border border-white/5 rounded-2xl p-4 md:p-6 shadow-sm relative overflow-hidden hover:bg-white/[0.04] transition-colors duration-300">
-                  <h2 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-                    <Volume2 className="w-5 h-5" />
-                    Audio Preferences
-                  </h2>
-                  <div className="space-y-4">
-                    <div>
-                      <label className="block text-sm font-medium text-foreground mb-2">
-                        Reciter (Qari)
-                      </label>
-                      <div className="flex gap-2">
-                        <Select
-                          value={reciterId.toString()}
-                          onValueChange={(value) => {
-                            setReciterId(parseInt(value));
-                            setPreferredReciterId(parseInt(value, 10));
-                            toast({
-                              title: "Reciter Updated",
-                              description: "Audio selection has been saved.",
-                            });
-                          }}
-                        >
-                          <SelectTrigger className="bg-black/20 backdrop-blur-md border-white/10 hover:bg-black/30 transition-colors flex-1">
-                            <SelectValue placeholder="Select a reciter" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {AVAILABLE_RECITERS.map((reciter) => (
-                              <SelectItem key={reciter.id} value={reciter.id.toString()}>
-                                {reciter.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-
-                        <Button
-                          variant="outline"
-                          size="icon"
-                          className="shrink-0 w-10 h-10"
-                          title={testAudioPlaying ? "Stop" : "Test Audio"}
-                          onClick={() => {
-                            if (testAudioPlaying) {
-                              if (window.testAudioInstance) {
-                                window.testAudioInstance.pause();
-                                window.testAudioInstance = null;
-                              }
-                              setTestAudioPlaying(false);
-                              setTestAudioLoading(false);
-                              return;
-                            }
-
-                            setTestAudioLoading(true);
-
-                            if (window.testAudioInstance) {
-                              window.testAudioInstance.pause();
-                            }
-
-                            fetch(`https://api.quran.com/api/v4/recitations/${reciterId}/by_ayah/1:1`)
-                              .then(res => res.json())
-                              .then(data => {
-                                if (data.audio_files?.[0]?.url) {
-                                  const url = data.audio_files[0].url;
-                                  const fullUrl = url.startsWith('http') ? url : `https://verses.quran.com/${url}`;
-
-                                  const audio = new Audio(fullUrl);
-                                  window.testAudioInstance = audio;
-
-                                  audio.addEventListener('canplay', () => {
-                                    setTestAudioLoading(false);
-                                    setTestAudioPlaying(true);
-                                    audio.play();
-                                  });
-
-                                  audio.addEventListener('ended', () => {
-                                    setTestAudioPlaying(false);
-                                    window.testAudioInstance = null;
-                                  });
-
-                                  audio.addEventListener('error', (e) => {
-                                    console.error("Audio playback error:", e, fullUrl);
-                                    setTestAudioLoading(false);
-                                    toast({ variant: "destructive", title: "Playback Error", description: "Could not play test audio." });
-                                  });
-                                } else {
-                                  console.error("No audio file found for 1:1");
-                                  setTestAudioLoading(false);
-                                  toast({ variant: "destructive", title: "Audio Not Found", description: "This reciter may not have audio for Fatiha." });
-                                }
-                              })
-                              .catch((err) => {
-                                console.error("Fetch error:", err);
-                                setTestAudioLoading(false);
-                                toast({ variant: "destructive", title: "Network Error", description: "Failed to fetch audio details." });
-                              });
-                          }}
-                        >
-                          {testAudioLoading ? (
-                            <Loader2 className="w-4 h-4 animate-spin text-primary" />
-                          ) : testAudioPlaying ? (
-                            <Square className="w-4 h-4 fill-primary text-primary" />
-                          ) : (
-                            <Play className="w-4 h-4 ml-0.5" />
-                          )}
-                        </Button>
-                      </div>
-                      <p className="text-xs text-muted-foreground mt-2">
-                        Note: "Al-Husary" and "AbdulBaset" have the best word-by-word highlighting support.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </TabsContent>
-
-              {/* Community Tab */}
-              <TabsContent value="community" className="mt-0 space-y-6 animate-fade-in">
-                <div className="bg-white/[0.02] border border-white/5 rounded-2xl p-4 md:p-6 shadow-sm relative overflow-hidden hover:bg-white/[0.04] transition-colors duration-300">
-                  <h2 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-                    <Users className="w-5 h-5 text-primary" />
-                    Community Channels
-                  </h2>
-                  <p className="text-sm text-muted-foreground mb-6">
-                    Stay connected with the global TilawaNow community, get daily insights, and share your spiritual journey.
-                  </p>
-
-                  {/* WhatsApp Section - Main, Top, Long */}
-                  <div className="bg-emerald-500/[0.03] border border-emerald-500/10 rounded-2xl p-5 md:p-6 mb-6 hover:bg-emerald-500/[0.06] transition-all duration-300">
-                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-                      <div className="flex items-start gap-4">
-                        <div className="p-3 bg-emerald-500/10 rounded-lg text-emerald-400 shrink-0">
-                          <svg className="w-6 h-6 fill-current" viewBox="0 0 24 24">
-                            <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L0 24l6.335-1.662c1.746.953 3.71 1.457 5.704 1.459h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z" />
-                          </svg>
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-2 mb-1">
-                            <h3 className="text-base font-bold text-foreground">TilawaNow Family Community</h3>
-                            <span className="bg-emerald-500/20 text-emerald-400 text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
-                              Main
-                            </span>
-                          </div>
-                          <p className="text-sm text-muted-foreground leading-relaxed max-w-xl">
-                            Join the TilawaNow family on WhatsApp. This is a space for real connections, sharing our spiritual journeys, supporting one another, and growing together as one global family.
-                          </p>
-                        </div>
-                      </div>
-                      <Button
-                        className="w-full lg:w-auto gap-2 bg-[#25D366] hover:bg-[#20ba5a] text-black font-semibold rounded-lg h-11 px-6 shrink-0 border-none"
-                        onClick={() => window.open("https://chat.whatsapp.com/Hhd9xE0gFqFEOciGGq6QxS", "_blank")}
-                      >
-                        <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24">
-                          <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L0 24l6.335-1.662c1.746.953 3.71 1.457 5.704 1.459h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z" />
-                        </svg>
-                        Join TilawaNow Family
-                      </Button>
-                    </div>
-                  </div>
-
-                  {/* Instagram Section - Bottom, Long */}
-                  <div className="bg-black/20 border border-white/10 rounded-2xl p-5 md:p-6 hover:bg-black/30 transition-all duration-300">
-                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-                      <div className="flex items-start gap-4">
-                        <div className="p-3 bg-pink-500/10 rounded-lg w-fit text-pink-500 shrink-0">
-                          <Instagram className="w-6 h-6" />
-                        </div>
-                        <div>
-                          <h3 className="text-base font-semibold text-foreground mb-1">Instagram Page</h3>
-                          <p className="text-sm text-muted-foreground leading-relaxed max-w-xl">
-                            Follow us on Instagram for beautiful daily Quranic graphics, visual verses, and layout highlights.
-                          </p>
-                        </div>
-                      </div>
-                      <Button
-                        className="w-full lg:w-auto gap-2 bg-gradient-to-r from-[#833ab4] via-[#fd1d1d] to-[#fcb045] hover:opacity-95 text-white font-medium rounded-lg h-11 px-6 shrink-0 border-none"
-                        onClick={() => window.open("https://www.instagram.com/tilawanow/", "_blank")}
-                      >
-                        <Instagram className="w-4 h-4" />
-                        Follow on Instagram
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              </TabsContent>
-
-              {/* Profile Tab */}
-              <TabsContent value="profile" className="mt-0 space-y-6 animate-fade-in">
-                <YourDataPanel />
-
-                {/* Support / Donate Section */}
-                <div className="bg-pink-500/5 border border-pink-500/20 rounded-2xl p-6 shadow-sm relative overflow-hidden hover:bg-pink-500/10 transition-colors duration-300">
-                  <h2 className="text-lg font-semibold text-foreground mb-3 flex items-center gap-2">
-                    <Heart className="w-5 h-5 text-pink-500 fill-pink-500" />
-                    Support Our Mission
-                  </h2>
-                  <p className="text-sm text-muted-foreground mb-4">
-                    Support its development voluntarily. Access will <strong className="text-foreground">always be free</strong>.
-                  </p>
-                  <Button
-                    onClick={handleDonate}
-                    variant="hero"
-                    className="w-full gap-2"
-                  >
-                    <Heart className="w-4 h-4 fill-primary/20" />
-                    Donate to Support
-                  </Button>
-                </div>
-              </TabsContent>
-            </div>
-          </Tabs>
-        </div>
-
-      </div>
-
-
-
+    <div className="flex w-full gap-2 sm:w-auto">
+      <NativeSelect id="reciter" value={String(value)} onChange={(v) => onChange(Number(v))} className="flex-1">
+        {AVAILABLE_RECITERS.map((r) => <option key={r.id} value={String(r.id)}>{r.name.replace(" (Default)", "")}</option>)}
+      </NativeSelect>
+      <Button variant="secondary" size="icon" className="shrink-0 rounded-full" onClick={preview}
+        aria-label={state === "idle" ? "Play a sample" : "Stop the sample"}>
+        {state === "loading" ? <Loader2 className="h-4 w-4 animate-spin" /> : state === "playing" ? <Square className="h-3.5 w-3.5 fill-current" /> : <Play className="h-4 w-4" />}
+      </Button>
     </div>
   );
-};
-
-export default Settings;
+}

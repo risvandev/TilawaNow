@@ -394,17 +394,23 @@ export const fetchSurahOverview = async (
 
 // Core Reciters with known good segment data
 // IDs based on Quran.com API v4
-// IDs are Quran.com recitation IDs. `short` is used on cards and in the player.
+// IDs are Quran.com recitation IDs. `short` is used on cards and in the player;
+// `arabic` is the name each reciter is best known by, shown on their channel.
 export const AVAILABLE_RECITERS = [
-  { id: 7, name: "Mishary Rashid Alafasy (Default)", short: "Mishary Alafasy", style: "Murattal" },
-  { id: 2, name: "AbdulBaset AbdulSamad", short: "AbdulBaset", style: "Murattal" },
-  { id: 1, name: "AbdulBaset AbdulSamad (Mujawwad)", short: "AbdulBaset (Mujawwad)", style: "Mujawwad" },
-  { id: 4, name: "Abu Bakr al-Shatri", short: "Abu Bakr al-Shatri", style: "Murattal" },
-  { id: 3, name: "Abdur-Rahman as-Sudais", short: "As-Sudais", style: "Murattal" },
-  { id: 5, name: "Hani Ar-Rifai", short: "Hani Ar-Rifai", style: "Murattal" },
-  { id: 10, name: "Saud Al-Shuraim", short: "Saud Al-Shuraim", style: "Murattal" },
-  { id: 9, name: "Mohamed Siddiq Al-Minshawi", short: "Al-Minshawi", style: "Murattal" },
+  { id: 7, name: "Mishary Rashid Alafasy (Default)", short: "Mishary Alafasy", arabic: "العفاسي", style: "Murattal" },
+  { id: 2, name: "AbdulBaset AbdulSamad", short: "AbdulBaset", arabic: "عبد الباسط", style: "Murattal" },
+  { id: 1, name: "AbdulBaset AbdulSamad (Mujawwad)", short: "AbdulBaset (Mujawwad)", arabic: "عبد الباسط", style: "Mujawwad" },
+  { id: 6, name: "Mahmoud Khalil Al-Husary", short: "Al-Husary", arabic: "الحصري", style: "Murattal" },
+  { id: 4, name: "Abu Bakr al-Shatri", short: "Abu Bakr al-Shatri", arabic: "الشاطري", style: "Murattal" },
+  { id: 3, name: "Abdur-Rahman as-Sudais", short: "As-Sudais", arabic: "السديس", style: "Murattal" },
+  { id: 5, name: "Hani Ar-Rifai", short: "Hani Ar-Rifai", arabic: "الرفاعي", style: "Murattal" },
+  { id: 10, name: "Saud Al-Shuraim", short: "Saud Al-Shuraim", arabic: "الشريم", style: "Murattal" },
+  { id: 9, name: "Mohamed Siddiq Al-Minshawi", short: "Al-Minshawi", arabic: "المنشاوي", style: "Murattal" },
 ];
+
+export const getReciter = (reciterId: number) => AVAILABLE_RECITERS.find((r) => r.id === reciterId);
+export const reciterDisplayName = (reciterId: number) =>
+  getReciter(reciterId)?.name.replace(" (Default)", "") ?? `Reciter ${reciterId}`;
 
 export const DEFAULT_RECITER_ID = 7;
 export const RECITER_CHANGED_EVENT = "tilawa:reciter-changed";
@@ -545,3 +551,18 @@ export const getTranslationsByLanguage = () => {
   });
   return grouped;
 };
+
+// --- Which reciter is playing ----------------------------------------------
+
+// Folder of each reciter's verse audio on verses.quran.com.
+const RECITER_AUDIO_FOLDERS: [string, number][] = [
+  ["Alafasy/", 7], ["AbdulBaset/Murattal/", 2], ["AbdulBaset/Mujawwad/", 1], ["Shatri/", 4],
+  ["Sudais/", 3], ["Rifai/", 5], ["Shuraym/", 10], ["Minshawi/Murattal/", 9], ["everyayah/Husary_64kbps/", 6],
+];
+
+/** The reciter of a verse audio URL, or null when it isn't one of ours. */
+export function reciterFromAudioUrl(url: string | undefined | null): number | null {
+  if (!url) return null;
+  const path = url.replace(/^https?:\/\/[^/]+\//, "").replace(/^\/+/, "");
+  return RECITER_AUDIO_FOLDERS.find(([folder]) => path.startsWith(folder))?.[1] ?? null;
+}

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { getAssistantPath } from "../src/lib/assistant-navigation.ts";
 import { sanitizeQuranMarkup, sanitizeTajweedMarkup } from "../src/lib/quran-markup.ts";
-import { contactInput, createRateLimiter, donationInput, readJson } from "../src/lib/request-validation.ts";
+import { createRateLimiter, donationInput, readJson } from "../src/lib/request-validation.ts";
 
 test("the source formatting needed by the Quran reader is preserved", () => {
   assert.equal(sanitizeTajweedMarkup("<rule class=ham_wasl>ٱ</rule>للَّهِ"), '<rule class="ham_wasl">ٱ</rule>للَّهِ');
@@ -13,6 +13,12 @@ test("assistant navigation accepts supported internal routes only", () => {
   assert.equal(getAssistantPath(" /READ | Read Quran"), "/read");
   assert.equal(getAssistantPath("https://example.com/read"), null);
   assert.equal(getAssistantPath("//example.com/read"), null);
+  assert.equal(getAssistantPath("/read/18 | Read Al-Kahf"), "/read/18");
+  assert.equal(getAssistantPath("/explained/018"), "/explained/18");
+  assert.equal(getAssistantPath("/read/0"), null);
+  assert.equal(getAssistantPath("/read/115"), null);
+  assert.equal(getAssistantPath("/read/18/../../x"), null);
+  assert.equal(getAssistantPath("/read/18?x=1"), null);
 });
 
 test("malformed or oversized JSON is rejected before validation", async () => {
@@ -22,8 +28,7 @@ test("malformed or oversized JSON is rejected before validation", async () => {
   assert.deepEqual(await readJson(request('{"message":"أ"}')), { message: "أ" });
 });
 
-test("contact and donation schemas reject invalid values", () => {
-  assert.equal(contactInput.safeParse({ name: "Reader", email: "reader@example.com", subject: "Question", message: [] }).success, false);
+test("donation schema rejects invalid values", () => {
   assert.equal(donationInput.safeParse({ amount: 5.03, currency: "USD" }).success, true);
   assert.equal(donationInput.safeParse({ amount: 5.031, currency: "USD" }).success, false);
   assert.equal(donationInput.safeParse({ amount: 5, currency: "OTHER" }).success, false);

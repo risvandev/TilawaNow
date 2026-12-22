@@ -4,8 +4,8 @@ import Link from "next/link";
 import { ChevronLeft, Clock } from "lucide-react";
 import { useSmartBack } from "@/hooks/use-smart-back";
 
-const EFFECTIVE_DATE = "December 18, 2026";
-const CONTACT_EMAIL = "tilawanow@gmail.com";
+const EFFECTIVE_DATE = "December 22, 2026";
+const CONTACT_EMAIL = "risvandev@gmail.com";
 
 const H3 = ({ children }: { children: React.ReactNode }) => (
   <h3 className="text-xl font-bold text-foreground border-b border-border pb-2 w-fit">{children}</h3>
@@ -54,8 +54,8 @@ const PrivacyPolicy = () => {
               <p className="font-bold text-foreground">In short</p>
               <List>
                 <li>TilawaNow has <Strong>no accounts</Strong>. You don’t sign up or sign in to use it.</li>
-                <li>Your reading progress, streaks, marks, Khatmah, name, settings and downloaded surahs are <Strong>saved only in your browser, on your device</Strong>. We don’t receive or store them.</li>
-                <li>Some features contact other services directly from your browser, such as Quran.com for text and audio, Puter for AI chat, and Razorpay for donations. Those are listed below.</li>
+                <li>Your reading and listening progress, streaks, marks, Khatmah, playlists, followed reciters, name, settings and downloaded surahs are <Strong>saved only in your browser, on your device</Strong>. We don’t receive or store them.</li>
+                <li>Some features contact other services directly from your browser, such as Quran.com for text and audio, Puter for Ask AI, and Razorpay for donations. Those are listed below.</li>
                 <li>We do not sell your data, show ads, or build profiles about you.</li>
               </List>
             </div>
@@ -69,9 +69,10 @@ const PrivacyPolicy = () => {
             </p>
             <List>
               <li>Reading history, ayahs read, daily activity and streak</li>
+              <li>Listening history, followed reciters, playlists and Listen later</li>
               <li>Marks (bookmarks) and Khatmah progress</li>
               <li>The name you choose to be greeted by (optional)</li>
-              <li>Preferences such as theme, script, translation and reciter</li>
+              <li>Preferences such as theme, script, translation, reciter, text size and reading view</li>
               <li>Surahs you download for offline use (text, translation, audio and page fonts), and recently visited pages so the app can open offline</li>
               <li>Your current AI chat, which is kept only until you close the tab</li>
             </List>
@@ -87,11 +88,12 @@ const PrivacyPolicy = () => {
           <section className="space-y-8">
             <H3>2. Information that reaches us</H3>
             <div className="space-y-4">
-              <H4>A. Contact form</H4>
+              <H4>A. Messages you send us</H4>
               <p>
-                If you use the contact form, we receive your name, email address, subject and message by email so we can
-                reply. An automatic confirmation is sent to the address you enter. We keep these emails only as long as
-                needed to handle your request and for our records.
+                If you email us or message us on WhatsApp, we receive your message and whatever details your email or
+                WhatsApp account shares, such as your address, name or phone number. We use them only to reply, and keep
+                them only as long as needed to handle your request and for our records. Email and WhatsApp are run by
+                their own providers under their own privacy policies.
               </p>
             </div>
             <div className="space-y-4">
@@ -116,13 +118,12 @@ const PrivacyPolicy = () => {
           <section className="space-y-6">
             <H3>3. Services your browser contacts directly</H3>
             <p>
-              To show and play the Qur’an, your browser requests content directly from these providers. They receive
+              To show and play the Qur’an, your browser requests content directly from these providers. The app’s own typefaces are served by TilawaNow itself. They receive
               standard request information, such as your IP address, and handle it under their own policies:
             </p>
             <List>
-              <li><Strong>Quran.com / Quran Foundation</Strong>: Qur’an text, translations, tafsir, word-by-word data, recitation audio and Mushaf page fonts</li>
-              <li><Strong>Google Fonts</Strong>: Arabic and interface typefaces</li>
-              <li><Strong>Puter</Strong>: AI features (see section 4), only when you use them</li>
+              <li><Strong>Quran.com / Quran Foundation</Strong>, including their audio servers (QuranCDN and QuranicAudio): Qur’an text, translations, tafsir, word-by-word data, reciter details, recitation audio and Mushaf page fonts</li>
+              <li><Strong>Puter</Strong>: Ask AI, surah explanations and the help assistant (see section 4), only when you use them</li>
               <li><Strong>Razorpay</Strong>: the donation checkout, only when you donate</li>
             </List>
           </section>
@@ -130,7 +131,7 @@ const PrivacyPolicy = () => {
           <section className="space-y-6">
             <H3>4. AI features</H3>
             <p>
-              The AI chat and explanations run through <Strong>Puter.js</Strong> in your browser. To use them you sign in
+              Ask AI, surah explanations and the help assistant run through <Strong>Puter.js</Strong> in your browser. To use them you sign in
               to Puter with a Puter account; that sign-in is between you and Puter, not TilawaNow. Your questions, along
               with the Qur’an verses, translations or tafsir fetched to answer them, are sent to Puter, which uses AI
               models from providers such as OpenAI to generate replies. Puter and those providers process this data under
@@ -208,7 +209,7 @@ const PrivacyPolicy = () => {
             <H3>10. Children</H3>
             <p>
               TilawaNow can be used by people of all ages to read and listen to the Qur’an, and it doesn’t ask for personal
-              information to do so. The AI features, contact form and donations are intended for users aged 13 or older
+              information to do so. The AI features, messaging us and donations are intended for users aged 13 or older
               (or the minimum age in your country, if higher). If you believe a child has sent us personal information,
               contact us and we will delete it.
             </p>
@@ -234,8 +235,9 @@ const PrivacyPolicy = () => {
             <H3>13. Contact</H3>
             <p>Questions or requests about privacy:</p>
             <div className="space-y-1 text-foreground/90">
+              <p>WhatsApp: <a className="underline" href="https://wa.me/918848460715" target="_blank" rel="noopener noreferrer">+91 88484 60715</a></p>
               <p>Email: <a className="underline" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></p>
-              <p>Website: tilawanow.vercel.app · <Link href="/contact" className="underline">Contact form</Link></p>
+              <p>Website: tilawanow.vercel.app · <Link href="/contact" className="underline">Contact</Link></p>
             </div>
           </section>
 

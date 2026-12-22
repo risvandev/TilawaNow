@@ -121,6 +121,12 @@
     --cover-meccan-ink: 36 42% 80%;
     --cover-medinan: 158 15% 15%;
     --cover-medinan-ink: 148 28% 78%;
+
+    /* Mushaf pages: a warm sheet, its ink, frame and recitation highlight */
+    --paper: 34 14% 12%;
+    --paper-ink: 38 30% 88%;
+    --paper-frame: 36 30% 58%;
+    --paper-highlight: 152 48% 62%;
   }
 
   /* Light mode overrides */
@@ -162,6 +168,11 @@
     --cover-meccan-ink: 28 38% 28%;
     --cover-medinan: 150 22% 88%;
     --cover-medinan-ink: 162 36% 22%;
+
+    --paper: 42 52% 95%;
+    --paper-ink: 28 30% 12%;
+    --paper-frame: 32 42% 42%;
+    --paper-highlight: 160 62% 28%;
   }
 
   /* Premium Gray Theme Scoped Override (ChatGPT Style) */
@@ -224,9 +235,116 @@
     width: 100%;
   }
 
-  /* Force lock HTML when Radix UI locks the body */
-  html:has(body[data-scroll-locked]) {
+  /* While a dialog locks the body, ScrollLockSync locks <html> too. (An
+     html:has() rule did this, but made every DOM change restyle the page.) */
+  /* Watch view: verses on calm paper, sized to the stage. The colours are
+     the Mushaf's paper (warm dark in dark mode, cream in light mode): low
+     contrast glare, no moving background, nothing behind the text. */
+  .watch-stage {
+    container-type: size; position: relative; overflow: hidden; isolation: isolate;
+    background:
+      radial-gradient(120% 90% at 50% 45%, hsl(var(--paper)) 55%, hsl(var(--paper-ink) / .05)),
+      hsl(var(--paper));
+    color: hsl(var(--paper-ink));
+  }
+  /* Full screen fills the screen in either direction, with no black bars:
+     the paper runs to every edge. Covering is the fallback where the
+     browser can't go full screen (iPhone, or a phone turned sideways). */
+  .watch-stage:fullscreen,
+  .watch-stage[data-covering] {
+    width: 100vw; height: 100vh; height: 100dvh; aspect-ratio: auto; margin: 0; border-radius: 0;
+    animation: watch-expand .34s cubic-bezier(.2, 0, 0, 1);
+  }
+  .watch-stage[data-covering] { position: fixed; inset: 0; z-index: 300; }
+  .watch-stage:fullscreen::backdrop { background: hsl(var(--paper)); }
+  @keyframes watch-expand { from { opacity: .4; transform: scale(.96); border-radius: 16px; } to { opacity: 1; transform: none; } }
+  .watch-stage[data-full] .watch-top { padding-top: max(1rem, env(safe-area-inset-top)); }
+  .watch-stage[data-full] .watch-bottom { padding-bottom: max(.75rem, env(safe-area-inset-bottom)); }
+
+  /* Ambient light: the paper colour glows softly past the video's edges and
+     fades into the page, instead of a hard edge. */
+  .watch-shell { position: relative; isolation: isolate; }
+  /* Lift the whole shell while covering, above the tab bar and player. */
+  .watch-shell[data-covering] { z-index: 300; }
+  .watch-ambient {
+    position: absolute; inset: -28px -4% -56px; z-index: -1; pointer-events: none;
+    background:
+      radial-gradient(60% 55% at 50% 45%, hsl(var(--paper-frame) / .22), transparent 75%),
+      hsl(var(--paper) / .9);
+    filter: blur(36px); opacity: .7; border-radius: 48px;
+  }
+  @media (max-width: 639px) {
+    .watch-ambient { inset: -12px 0 -48px; border-radius: 0; filter: blur(24px); opacity: .85; }
+  }
+  .watch-area {
+    position: absolute; inset: 12cqh 6cqw 15cqh; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+  }
+  .watch-measure { position: absolute; inset-inline: 0; top: 0; visibility: hidden; pointer-events: none; }
+  .watch-arabic { font-size: min(4.4cqw, 7cqh); line-height: 2.05; text-wrap: balance; }
+  .watch-bismillah { font-size: min(3cqw, 4.6cqh); line-height: 2; opacity: .75; margin-bottom: 1cqh; }
+  .watch-arabic .quran-word { pointer-events: none; color: inherit; transition: color .3s ease; }
+  .watch-arabic .verse-end { color: hsl(var(--paper-frame)); }
+  /* The verse being recited stays clear; the others step back. */
+  .watch-verse { transition: opacity .4s ease; }
+  .watch-stage .watch-verse:not([data-current]) { opacity: .5; }
+  .watch-arabic .quran-word[data-highlighted] { color: hsl(var(--paper-highlight)); }
+  .watch-volume { height: 4px; accent-color: hsl(var(--paper-ink)); cursor: pointer; }
+  .watch-in { animation: watch-in .6s ease both; }
+  @keyframes watch-in { from { opacity: 0; } to { opacity: 1; } }
+  .watch-top { background: linear-gradient(hsl(var(--paper)), hsl(var(--paper) / 0)); }
+  .watch-bottom { background: linear-gradient(hsl(var(--paper) / 0), hsl(var(--paper)) 70%); }
+  .watch-cover { background: hsl(var(--paper) / .55); }
+  .watch-chrome { transition: opacity .3s ease; }
+  .watch-stage[data-idle] { cursor: none; }
+  .watch-stage[data-idle] .watch-chrome { opacity: 0; pointer-events: none; }
+  /* Sized by the stage itself, so the same rules fit a phone held either
+     way, full screen or not. */
+  @container (orientation: portrait) {
+    .watch-area { inset: 11cqh 6cqw 14cqh; }
+    .watch-arabic { font-size: min(7.6cqw, 5.4cqh); }
+    .watch-bismillah { font-size: min(5.4cqw, 4cqh); }
+  }
+  /* Short stages (a phone on its side): keep the verses clear of the title and controls. */
+  @container (max-height: 460px) {
+    .watch-area { inset: 64px 7cqw 80px; }
+    .watch-arabic { font-size: min(4.4cqw, 9cqh); line-height: 1.9; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .watch-in, .watch-stage:fullscreen, .watch-stage[data-covering] { animation: none; }
+  }
+
+  /* Side panel: html[data-sidebar] is set before the first paint. The width
+     animates and the wide and narrow forms fade into each other. */
+  .app-sidebar { width: 72px; transition: width .22s cubic-bezier(.2, 0, 0, 1); }
+  html[data-sidebar="expanded"] .app-sidebar { width: 240px; }
+  .sidebar-full { width: 240px; padding: 0 12px; }
+  .sidebar-rail { position: absolute; top: 0; left: 0; width: 72px; padding: 0 4px; }
+  .sidebar-full, .sidebar-rail { transition: opacity .16s ease, visibility .16s; }
+  html:not([data-sidebar="expanded"]) .sidebar-full,
+  html[data-sidebar="expanded"] .sidebar-rail {
+    position: absolute; top: 0; left: 0; opacity: 0; visibility: hidden; pointer-events: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .app-sidebar, .sidebar-full, .sidebar-rail { transition: none; }
+  }
+
+  /* Keep the scrollbar's space while a menu or dialog locks scrolling, so
+     the page doesn't jump sideways when it opens and closes. */
+  html {
+    scrollbar-gutter: stable;
+  }
+  /* Native controls (select lists, scrollbars) follow the theme. */
+  :root, .dark, .theme-premium-gray { color-scheme: dark; }
+  .light { color-scheme: light; }
+  html[data-scroll-locked] {
     overflow: hidden !important;
+  }
+  /* The lock adds a margin to stand in for the scrollbar; the gutter
+     already does that. */
+  html body[data-scroll-locked] {
+    margin-right: 0 !important;
+    padding-right: 0 !important;
   }
 
   /* Arabic text styling */
@@ -238,9 +356,116 @@
     -moz-osx-font-smoothing: grayscale;
   }
 
-  .mushaf-sheet { container-type: inline-size; }
+  /* A mushaf page: paper, a double frame, running head and page number. */
+  .mushaf-sheet {
+    background: hsl(var(--paper));
+    color: hsl(var(--paper-ink));
+    border-radius: .375rem;
+    padding: clamp(.5rem, 2.2vw, 1rem);
+    box-shadow: 0 1px 2px rgb(0 0 0 / .25), 0 12px 32px -12px rgb(0 0 0 / .45);
+    display: flex;
+    flex-direction: column;
+  }
+  .mushaf-frame {
+    position: relative;
+    border: 1px solid hsl(var(--paper-frame) / .55);
+    outline: 3px double hsl(var(--paper-frame) / .45);
+    outline-offset: 3px;
+    border-radius: .25rem;
+    padding: 0 clamp(.5rem, 3.5cqi, 1.75rem);
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  .mushaf-measure { container-type: inline-size; flex: 1; display: flex; flex-direction: column; }
+  .mushaf-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1.4cqi 0 .4cqi;
+    font-family: var(--font-amiri), serif;
+    font-size: max(.75rem, 2.6cqi);
+    color: hsl(var(--paper-frame));
+  }
+  .mushaf-foot {
+    margin-top: auto;
+    display: flex;
+    justify-content: center;
+    padding: .6cqi 0 1.6cqi;
+  }
+  .mushaf-foot span {
+    display: grid;
+    place-items: center;
+    min-width: 2.2em;
+    height: 2.2em;
+    padding: 0 .4em;
+    border: 1px solid hsl(var(--paper-frame) / .6);
+    border-radius: 999px;
+    font-family: var(--font-amiri), serif;
+    font-size: max(.75rem, 2.6cqi);
+    color: hsl(var(--paper-frame));
+  }
+  /* The ornamented title where a surah begins. Exactly one line tall. */
+  .surah-banner {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 1.95em;
+    margin: 0 .2em;
+  }
+  .surah-banner::before {
+    content: "";
+    position: absolute;
+    inset: .32em 0;
+    border: 1px solid hsl(var(--paper-frame) / .7);
+    outline: 1px solid hsl(var(--paper-frame) / .35);
+    outline-offset: 2px;
+    border-radius: .2em;
+    background: linear-gradient(90deg, transparent, hsl(var(--paper-frame) / .12) 30%, hsl(var(--paper-frame) / .12) 70%, transparent);
+  }
+  .surah-banner > span {
+    position: relative;
+    font-family: var(--font-ruqaa), var(--font-amiri), serif;
+    font-size: .78em;
+    line-height: 1;
+  }
+  .surah-banner > i {
+    position: absolute;
+    top: 50%;
+    width: .42em;
+    height: .42em;
+    border: 1px solid hsl(var(--paper-frame) / .8);
+    background: hsl(var(--paper));
+    transform: translateY(-50%) rotate(45deg);
+  }
+  .bismillah-line {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 1.95em;
+    font-family: var(--font-amiri), serif;
+    font-size: 1em;
+  }
+  .bismillah-line > span { font-size: .82em; line-height: 1; }
 
-  .mushaf-text { font-size: 5cqi; }
+  /* Two facing pages on wide screens, odd pages on the right as in print. */
+  .mushaf-book { container-type: inline-size; }
+  @container (min-width: 1000px) {
+    .mushaf-book[data-spread="true"] .mushaf-pages {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      row-gap: 2.5rem;
+    }
+    .mushaf-book[data-spread="true"] .mushaf-sheet { max-width: none; margin: 0; }
+    .mushaf-book[data-spread="true"] .mushaf-sheet[data-odd="true"] { grid-column: 1; border-radius: 0 .375rem .375rem 0; box-shadow: inset 14px 0 18px -14px rgb(0 0 0 / .35), 0 12px 32px -12px rgb(0 0 0 / .45); }
+    .mushaf-book[data-spread="true"] .mushaf-sheet[data-odd="false"] { grid-column: 2; border-radius: .375rem 0 0 .375rem; box-shadow: inset -14px 0 18px -14px rgb(0 0 0 / .35), 0 12px 32px -12px rgb(0 0 0 / .45); }
+  }
+  .mushaf-pages > .mushaf-sheet + .mushaf-sheet { margin-top: 2rem; }
+  @container (min-width: 1000px) {
+    .mushaf-book[data-spread="true"] .mushaf-pages > .mushaf-sheet + .mushaf-sheet { margin-top: 0; }
+  }
+  .mushaf-sheet .word-highlight { color: hsl(var(--paper-highlight)) !important; text-shadow: none; }
 
   .mushaf-line {
     display: flex;
@@ -453,17 +678,41 @@
   }
 
   /* Performance Optimizations */
-  .optimize-gpu {
-    transform: translateZ(0);
-    backface-visibility: hidden;
-    perspective: 1000px;
-    will-change: transform;
+
+
+  /* Reader text, scaled by the reader's text size setting. */
+  .reader-arabic { font-size: calc(1.75rem * var(--reader-scale, 1)); line-height: 2.25; word-spacing: .05em; }
+  .reader-translation { font-size: calc(1rem * var(--reader-scale, 1)); line-height: 1.7; }
+  @media (min-width: 768px) {
+    .reader-arabic { font-size: calc(2.25rem * var(--reader-scale, 1)); }
+    .reader-translation { font-size: calc(1.0625rem * var(--reader-scale, 1)); }
   }
 
-  .virtual-row {
-    content-visibility: auto;
-    contain-intrinsic-size: 1px 400px;
-    /* Estimated height for ayahs */
+  /* Reader: one word of a verse, its meaning on hover, and verse ends. */
+  .quran-word { cursor: pointer; border-radius: .375rem; transition: color .15s; }
+  .quran-word:hover { color: hsl(var(--cover-medinan-ink)); }
+  .quran-word[data-highlighted] { color: hsl(157 46% 62%); }
+  .word-tip {
+    position: fixed;
+    z-index: 60;
+    transform: translate(-50%, calc(-100% - 6px));
+    padding: .375rem .625rem;
+    border-radius: .5rem;
+    border: 1px solid hsl(var(--border));
+    background: hsl(var(--popover));
+    box-shadow: 0 8px 24px rgb(0 0 0 / .25);
+    font-family: Inter, system-ui, sans-serif;
+    line-height: 1.35;
+    text-align: center;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .verse-end {
+    display: inline-block;
+    margin-inline: .2em;
+    font-family: var(--font-amiri), serif;
+    color: hsl(var(--muted-foreground));
+    user-select: none;
   }
 
   .word-highlight {
@@ -474,6 +723,21 @@
     transition: all 0.2s ease-out;
     display: inline-block;
     transform: scale(1.1);
+  }
+
+  /* "Thinking" and tool status while a reply is prepared. */
+  .ai-shimmer {
+    width: fit-content;
+    color: transparent;
+    background: linear-gradient(90deg, hsl(var(--muted-foreground)) 0%, hsl(var(--muted-foreground)) 40%, hsl(var(--foreground)) 50%, hsl(var(--muted-foreground)) 60%, hsl(var(--muted-foreground)) 100%);
+    background-size: 250% 100%;
+    background-clip: text;
+    -webkit-background-clip: text;
+    animation: ai-shimmer 1.6s linear infinite;
+  }
+  @keyframes ai-shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+  @media (prefers-reduced-motion: reduce) {
+    .ai-shimmer { animation: none; color: hsl(var(--muted-foreground)); background: none; }
   }
 
   /* Premium Markdown Rendering Styling (Gemini/ChatGPT Style) */

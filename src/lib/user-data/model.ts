@@ -36,6 +36,26 @@ export interface ListeningEntry {
 
 export const MAX_LISTENING_ENTRIES = 50;
 
+export interface PlaylistItem {
+  surah_id: number;
+  reciter_id: number;
+  added_at: string;
+}
+
+export interface Playlist {
+  id: string;
+  name: string;
+  items: PlaylistItem[];
+  created_at: string;
+  updated_at: string;
+}
+
+/** The built-in playlist behind "Save to Listen later". */
+export const LISTEN_LATER_ID = "listen-later";
+export const MAX_PLAYLISTS = 100;
+export const MAX_PLAYLIST_ITEMS = 500;
+export const MAX_PLAYLIST_NAME = 80;
+
 export interface UserData {
   version: 1;
   name: string | null;
@@ -51,6 +71,9 @@ export interface UserData {
   lastReadAyah: string | null;
   /** Newest first. */
   listening: ListeningEntry[];
+  /** Reciter IDs, in the order they were followed. */
+  following: number[];
+  playlists: Playlist[];
   /** Old accounts already copied to this device, so they aren't counted twice. */
   importedAccounts: string[];
 }
@@ -67,6 +90,8 @@ export const emptyUserData = (): UserData => ({
   khatmah: null,
   lastReadAyah: null,
   listening: [],
+  following: [],
+  playlists: [],
   importedAccounts: [],
 });
 
@@ -119,6 +144,78 @@ export function removeListening(data: UserData, surahId: number): UserData {
   return { ...data, listening: data.listening.filter((entry) => entry.surah_id !== surahId) };
 }
 
+export function toggleFollow(data: UserData, reciterId: number): UserData {
+  return {
+    ...data,
+    following: data.following.includes(reciterId)
+      ? data.following.filter((id) => id !== reciterId)
+      : [...data.following, reciterId],
+  };
+}
+
+const cleanName = (name: string) => name.trim().replace(/\s+/g, " ").slice(0, MAX_PLAYLIST_NAME);
+
+/** Adds a playlist and returns its id. Listen later is created on first use. */
+export function createPlaylist(data: UserData, name: string, now = new Date(), id = `pl-${now.getTime().toString(36)}-${Math.random().toString(36).slice(2, 7)}`): [UserData, string] {
+  const at = now.toISOString();
+  const playlist: Playlist = { id, name: cleanName(name) || "Untitled playlist", items: [], created_at: at, updated_at: at };
+  return [{ ...data, playlists: [...data.playlists, playlist].slice(-MAX_PLAYLISTS) }, id];
+}
+
+function ensureListenLater(data: UserData, now: Date): UserData {
+  if (data.playlists.some((p) => p.id === LISTEN_LATER_ID)) return data;
+  return createPlaylist(data, "Listen later", now, LISTEN_LATER_ID)[0];
+}
+
+function updatePlaylist(data: UserData, id: string, change: (playlist: Playlist) => Playlist, now: Date): UserData {
+  return {
+    ...data,
+    playlists: data.playlists.map((p) => (p.id === id ? { ...change(p), updated_at: now.toISOString() } : p)),
+  };
+}
+
+export const playlistHas = (playlist: Playlist | undefined, surahId: number, reciterId: number) =>
+  !!playlist?.items.some((item) => item.surah_id === surahId && item.reciter_id === reciterId);
+
+/** Adds the recitation once; adding it again does nothing. */
+export function addToPlaylist(data: UserData, id: string, surahId: number, reciterId: number, now = new Date()): UserData {
+  const withList = id === LISTEN_LATER_ID ? ensureListenLater(data, now) : data;
+  const playlist = withList.playlists.find((p) => p.id === id);
+  if (!playlist || playlistHas(playlist, surahId, reciterId) || playlist.items.length >= MAX_PLAYLIST_ITEMS) return withList;
+  return updatePlaylist(withList, id, (p) => ({
+    ...p,
+    items: [...p.items, { surah_id: surahId, reciter_id: reciterId, added_at: now.toISOString() }],
+  }), now);
+}
+
+export function removeFromPlaylist(data: UserData, id: string, surahId: number, reciterId: number, now = new Date()): UserData {
+  return updatePlaylist(data, id, (p) => ({
+    ...p,
+    items: p.items.filter((item) => !(item.surah_id === surahId && item.reciter_id === reciterId)),
+  }), now);
+}
+
+export function moveInPlaylist(data: UserData, id: string, from: number, to: number, now = new Date()): UserData {
+  return updatePlaylist(data, id, (p) => {
+    if (from < 0 || from >= p.items.length || to < 0 || to >= p.items.length) return p;
+    const items = [...p.items];
+    const [item] = items.splice(from, 1);
+    items.splice(to, 0, item);
+    return { ...p, items };
+  }, now);
+}
+
+export function renamePlaylist(data: UserData, id: string, name: string, now = new Date()): UserData {
+  if (id === LISTEN_LATER_ID || !cleanName(name)) return data;
+  return updatePlaylist(data, id, (p) => ({ ...p, name: cleanName(name) }), now);
+}
+
+/** Listen later can be emptied but not deleted. */
+export function deletePlaylist(data: UserData, id: string, now = new Date()): UserData {
+  if (id === LISTEN_LATER_ID) return updatePlaylist(data, id, (p) => ({ ...p, items: [] }), now);
+  return { ...data, playlists: data.playlists.filter((p) => p.id !== id) };
+}
+
 export const markId = (type: MarkType, surahId: number, ayahId: number | null) => `${type}:${surahId}:${ayahId ?? ""}`;
 
 /** Keeps one surah mark overall and one ayah mark per surah, newest first. */
@@ -168,6 +265,12 @@ export function mergeUserData(local: UserData, incoming: UserData, { addTotals =
     if (!current || entry.listened_at > current.listened_at) listening.set(entry.surah_id, entry);
   }
 
+  const playlists = new Map<string, Playlist>();
+  for (const playlist of [...incoming.playlists, ...local.playlists]) {
+    const current = playlists.get(playlist.id);
+    if (!current || playlist.updated_at >= current.updated_at) playlists.set(playlist.id, playlist);
+  }
+
   const khatmah = !local.khatmah ? incoming.khatmah
     : !incoming.khatmah ? local.khatmah
     : incoming.khatmah.last_read_at > local.khatmah.last_read_at ? incoming.khatmah : local.khatmah;
@@ -189,6 +292,8 @@ export function mergeUserData(local: UserData, incoming: UserData, { addTotals =
     listening: [...listening.values()]
       .sort((a, b) => b.listened_at.localeCompare(a.listened_at))
       .slice(0, MAX_LISTENING_ENTRIES),
+    following: [...new Set([...local.following, ...incoming.following])],
+    playlists: [...playlists.values()].sort((a, b) => a.created_at.localeCompare(b.created_at)).slice(-MAX_PLAYLISTS),
     importedAccounts: [...new Set([...local.importedAccounts, ...incoming.importedAccounts])],
   };
 }
@@ -257,6 +362,35 @@ export function parseUserData(raw: unknown): UserData {
       seen.add(entry.surah_id);
       return [{ surah_id: entry.surah_id, reciter_id: reciterId as number, verse_key: entry.verse_key, listened_at: entry.listened_at }];
     }).slice(0, MAX_LISTENING_ENTRIES);
+  }
+  const isReciter = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 1000;
+  if (Array.isArray(input.following)) {
+    data.following = [...new Set(input.following.filter(isReciter))].slice(0, 100);
+  }
+  if (Array.isArray(input.playlists)) {
+    const ids = new Set<string>();
+    data.playlists = input.playlists.flatMap((p) => {
+      const playlist = p as Record<string, unknown>;
+      const id = playlist?.id;
+      if (typeof id !== "string" || !/^[\w-]{1,64}$/.test(id) || ids.has(id) || typeof playlist.name !== "string") return [];
+      ids.add(id);
+      const created = isTime(playlist.created_at) ? playlist.created_at : new Date(0).toISOString();
+      const seen = new Set<string>();
+      const items = (Array.isArray(playlist.items) ? playlist.items : []).flatMap((i) => {
+        const item = i as Record<string, unknown>;
+        const key = `${item?.surah_id}:${item?.reciter_id}`;
+        if (!isSurah(item?.surah_id) || !isReciter(item.reciter_id) || seen.has(key)) return [];
+        seen.add(key);
+        return [{ surah_id: item.surah_id, reciter_id: item.reciter_id, added_at: isTime(item.added_at) ? item.added_at : created }];
+      }).slice(0, MAX_PLAYLIST_ITEMS);
+      return [{
+        id,
+        name: cleanName(playlist.name) || "Untitled playlist",
+        items,
+        created_at: created,
+        updated_at: isTime(playlist.updated_at) ? playlist.updated_at : created,
+      }];
+    }).slice(0, MAX_PLAYLISTS);
   }
   if (Array.isArray(input.importedAccounts)) {
     data.importedAccounts = input.importedAccounts.filter((id): id is string => typeof id === "string").slice(0, 20);

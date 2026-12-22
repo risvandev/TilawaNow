@@ -13,6 +13,8 @@ import {
   Library,
   Mail,
   Menu,
+  Mic2,
+  MoreHorizontal,
   Search,
   Settings,
   Sparkles,
@@ -24,6 +26,12 @@ import { usePrefetch } from "@/hooks/use-prefetch";
 import { useAudioPlayer } from "@/contexts/AudioPlayerContext";
 import { useVisualViewport } from "@/hooks/useVisualViewport";
 import { GlobalSearch } from "@/components/layout/GlobalSearch";
+import { SaveToPlaylistDialog } from "@/components/listen/SaveToPlaylistDialog";
+import { ReciterAvatar } from "@/components/listen/ReciterAvatar";
+import { getReciterShortName } from "@/lib/quran-api";
+import { useUserData } from "@/lib/user-data/store";
+import { useWatchingSurah } from "@/lib/watch-state";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 // --- Sidebar state ----------------------------------------------------------
 
@@ -48,15 +56,17 @@ export const SidebarProvider = ({ children }: { children: ReactNode }) => {
   const [isExpanded, setExpandedState] = useState(false);
   const [isSearchOpen, setSearchOpen] = useState(false);
 
-  // Expanded by default on wide screens; the reader's choice is remembered.
+  // A script in <head> sets html[data-sidebar] before the first paint (expanded
+  // by default on wide screens, then the reader's choice). CSS draws the panel
+  // from that attribute, so it never jumps; this state only mirrors it.
   useEffect(() => {
-    const saved = localStorage.getItem(EXPANDED_KEY);
-    setExpandedState(saved === null ? window.matchMedia("(min-width: 1280px)").matches : saved === "true");
+    setExpandedState(document.documentElement.dataset.sidebar === "expanded");
   }, []);
 
   const setIsExpanded = useCallback((value: boolean) => {
     setExpandedState(value);
-    localStorage.setItem(EXPANDED_KEY, String(value));
+    document.documentElement.dataset.sidebar = value ? "expanded" : "rail";
+    try { localStorage.setItem(EXPANDED_KEY, String(value)); } catch { /* storage blocked */ }
   }, []);
 
   // "/" or Ctrl/Cmd+K opens search, as on most video sites.
@@ -86,6 +96,7 @@ interface NavItem { icon: LucideIcon; label: string; path: string }
 
 const primaryNav: NavItem[] = [
   { icon: Home, label: "Home", path: "/" },
+  { icon: Mic2, label: "Reciters", path: "/reciters" },
   { icon: Library, label: "Library", path: "/library" },
   { icon: Download, label: "Downloads", path: "/downloads" },
 ];
@@ -116,11 +127,11 @@ const isActivePath = (pathname: string, path: string) =>
 
 // --- Top bar -------------------------------------------------------------------
 
-const TopBar = () => {
+const TopBar = ({ desktopOnly = false }: { desktopOnly?: boolean }) => {
   const { isExpanded, setIsExpanded, setSearchOpen } = useSidebar();
 
   return (
-    <header className="sticky top-0 z-50 flex h-14 shrink-0 items-center gap-2 bg-background/95 px-2 backdrop-blur supports-[backdrop-filter]:bg-background/80 md:gap-4 md:px-4">
+    <header className={cn("sticky top-0 z-50 h-14", desktopOnly ? "hidden md:flex" : "flex", " shrink-0 items-center gap-2 bg-background/95 px-2 backdrop-blur supports-[backdrop-filter]:bg-background/80 md:gap-4 md:px-4")}>
       <div className="flex items-center gap-1 md:w-56 md:shrink-0">
         <button
           type="button"
@@ -185,7 +196,7 @@ const SidebarLink = ({ item, expanded }: { item: NavItem; expanded: boolean }) =
       aria-current={active ? "page" : undefined}
       className={cn(
         "flex items-center rounded-xl outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-        expanded ? "h-10 gap-5 px-3 text-sm" : "h-[72px] flex-col justify-center gap-1.5 text-[10px]",
+        expanded ? "h-10 gap-5 px-3 text-sm" : "h-16 flex-col justify-center gap-1.5 text-[10px]",
         active ? "bg-muted font-medium text-foreground" : "text-foreground/80 hover:bg-muted/60",
       )}
     >
@@ -195,21 +206,94 @@ const SidebarLink = ({ item, expanded }: { item: NavItem; expanded: boolean }) =
   );
 };
 
-const AppSidebar = ({ topOffset }: { topOffset: boolean }) => {
-  const { isExpanded } = useSidebar();
+const FollowingList = () => {
+  const { following } = useUserData();
+  const pathname = usePathname() ?? "/";
+  if (!following.length) return null;
+  return (
+    <>
+      <hr className="my-3 border-border" />
+      <h2 className="px-3 pb-1 text-sm font-semibold text-foreground">Following</h2>
+      <div className="space-y-0.5">
+        {following.map((id) => {
+          const active = pathname === `/reciters/${id}`;
+          return (
+            <Link
+              key={id}
+              href={`/reciters/${id}`}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "flex h-10 items-center gap-4 rounded-xl px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                active ? "bg-muted font-medium" : "text-foreground/80 hover:bg-muted/60",
+              )}
+            >
+              <ReciterAvatar reciterId={id} className="h-6 w-6" />
+              <span className="truncate">{getReciterShortName(id)}</span>
+            </Link>
+          );
+        })}
+      </div>
+    </>
+  );
+};
 
+// Pages that only the wide panel lists; the narrow panel reaches them through
+// "More". Settings is left out: it has its own button in the top bar.
+const railMoreNav = moreNav.filter((item) => item.path !== "/settings");
+
+const RailMoreMenu = () => {
+  const pathname = usePathname() ?? "/";
+  const active = railMoreNav.some((item) => isActivePath(pathname, item.path));
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger
+        className={cn(
+          "flex h-16 w-full flex-col items-center justify-center gap-1.5 rounded-xl text-[10px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted",
+          active ? "bg-muted font-medium text-foreground" : "text-foreground/80 hover:bg-muted/60",
+        )}
+      >
+        <MoreHorizontal className="h-5 w-5" strokeWidth={active ? 2.4 : 2} />
+        <span>More</span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="right" align="end" sideOffset={8} className="w-48 rounded-xl p-1.5">
+        {railMoreNav.map((item) => {
+          const Icon = item.icon;
+          const current = isActivePath(pathname, item.path);
+          return (
+            <DropdownMenuItem key={item.path} asChild className="h-10 gap-3 rounded-lg px-3 text-sm">
+              <Link href={item.path} aria-current={current ? "page" : undefined} className={cn(current && "bg-muted font-medium")}>
+                <Icon className="h-4 w-4" /> {item.label}
+              </Link>
+            </DropdownMenuItem>
+          );
+        })}
+        <div className="mt-1 flex border-t border-border px-1 pt-1">
+          {[["/privacy", "Privacy"], ["/terms", "Terms"], ["/funding-policy", "Funding"]].map(([href, label]) => (
+            <DropdownMenuItem key={href} asChild className="rounded-md px-2 py-1.5 text-xs text-muted-foreground">
+              <Link href={href}>{label}</Link>
+            </DropdownMenuItem>
+          ))}
+        </div>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+};
+
+const AppSidebar = ({ topOffset }: { topOffset: boolean }) => {
+  // Both forms are always rendered; CSS (html[data-sidebar]) shows one, fades
+  // between them and animates the width.
   return (
     <aside
       aria-label="Main navigation"
       className={cn(
-        "sticky hidden shrink-0 overflow-y-auto overscroll-contain scrollbar-hide md:block",
+        "app-sidebar sticky hidden shrink-0 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide md:block",
         topOffset ? "top-14 h-[calc(100dvh-3.5rem)]" : "top-0 h-dvh",
-        isExpanded ? "w-60 px-3" : "w-[72px] px-1",
       )}
     >
-      {isExpanded ? (
-        <nav className="flex min-h-full flex-col pb-4 pt-2">
+      <div className="relative min-h-full">
+        <nav className="sidebar-full flex min-h-full flex-col pb-4 pt-2">
           <div className="space-y-0.5">{primaryNav.map((item) => <SidebarLink key={item.path} item={item} expanded />)}</div>
+          <FollowingList />
           <hr className="my-3 border-border" />
           <div className="space-y-0.5">{studyNav.map((item) => <SidebarLink key={item.path} item={item} expanded />)}</div>
           <hr className="my-3 border-border" />
@@ -221,11 +305,17 @@ const AppSidebar = ({ topOffset }: { topOffset: boolean }) => {
             <p className="mt-2">Free and open source.</p>
           </div>
         </nav>
-      ) : (
-        <nav className="space-y-0.5 pt-1">
-          {[...primaryNav, ...studyNav].map((item) => <SidebarLink key={item.path} item={item} expanded={false} />)}
+        <nav className="sidebar-rail space-y-0.5 pb-4 pt-1">
+          {[primaryNav, studyNav].map((group, index) => (
+            <div key={index} className="space-y-0.5">
+              {index > 0 && <hr className="mx-3 my-2 border-border" />}
+              {group.map((item) => <SidebarLink key={item.path} item={item} expanded={false} />)}
+            </div>
+          ))}
+          <hr className="mx-3 my-2 border-border" />
+          <RailMoreMenu />
         </nav>
-      )}
+      </div>
     </aside>
   );
 };
@@ -274,7 +364,10 @@ interface MainLayoutProps {
 
 export const MainLayout = ({ children, showSidebar = true }: MainLayoutProps) => {
   const pathname = usePathname() ?? "/";
-  const { isPlayerVisible } = useAudioPlayer();
+  const { isPlayerVisible: playerOpen, currentSurah } = useAudioPlayer();
+  const watching = useWatchingSurah();
+  // The mini player steps aside while its surah is open in Watch.
+  const isPlayerVisible = playerOpen && watching !== currentSurah?.id;
   const { isKeyboardVisible, viewportHeight, viewportTop } = useVisualViewport();
 
   if (!showSidebar) {
@@ -292,12 +385,15 @@ export const MainLayout = ({ children, showSidebar = true }: MainLayoutProps) =>
       )}
       style={isFullViewportPage && viewportHeight ? { height: viewportHeight, top: viewportTop, bottom: "auto" } : undefined}
     >
-      {!isFullViewportPage && <TopBar />}
+      {/* On phones the AI page uses its own header; on wider screens the top bar
+          stays, so the side panel can always be opened and closed. */}
+      <TopBar desktopOnly={isFullViewportPage} />
       <div className={cn("flex flex-1", isFullViewportPage && "min-h-0")}>
-        <AppSidebar topOffset={!isFullViewportPage} />
+        <AppSidebar topOffset />
         <main
           className={cn(
-            "relative flex min-w-0 flex-1 flex-col",
+            // Clip anything wider than the screen, so a phone can't be dragged sideways.
+            "relative flex min-w-0 flex-1 flex-col overflow-x-clip",
             isFullViewportPage
               ? "min-h-0 overflow-hidden"
               : isPlayerVisible ? "pb-[136px] md:pb-[88px]" : "pb-16 md:pb-0",
@@ -308,6 +404,7 @@ export const MainLayout = ({ children, showSidebar = true }: MainLayoutProps) =>
       </div>
       {!isKeyboardVisible && <MobileTabs docked={isFullViewportPage} />}
       <GlobalSearch />
+      <SaveToPlaylistDialog />
     </div>
   );
 };

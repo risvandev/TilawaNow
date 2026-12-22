@@ -3,11 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Fuse from "fuse.js";
-import { BookOpen, CornerDownLeft, FileText, Loader2, Mic2, Search } from "lucide-react";
+import { BookOpen, CornerDownLeft, FileText, Loader2, Search } from "lucide-react";
 import { Command as CommandPrimitive } from "cmdk";
-import { toast } from "sonner";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { SurahCover } from "@/components/listen/SurahCover";
+import { ReciterAvatar } from "@/components/listen/ReciterAvatar";
 import { useSidebar } from "@/components/layout/AppSidebar";
 import { useSurahs } from "@/hooks/use-quran-queries";
 import { usePreferredReciter } from "@/lib/listen";
@@ -16,13 +16,14 @@ import {
   type Surah,
   type VerseSearchResult,
   searchVerses,
-  setPreferredReciterId,
 } from "@/lib/quran-api";
 import { cn } from "@/lib/utils";
 
 const PAGES = [
   { label: "Home", path: "/" },
+  { label: "Reciters", path: "/reciters" },
   { label: "Library", path: "/library" },
+  { label: "Listen later", path: "/playlist/listen-later" },
   { label: "Downloads", path: "/downloads" },
   { label: "Read the Quran", path: "/read" },
   { label: "Ask AI", path: "/ai" },
@@ -66,7 +67,7 @@ export function GlobalSearch() {
     return fuse.search(q, { limit: 6 }).map((r) => r.item);
   }, [q, surahs, fuse]);
   const reciterResults = q
-    ? AVAILABLE_RECITERS.filter((r) => r.name.toLowerCase().includes(q.toLowerCase()))
+    ? AVAILABLE_RECITERS.filter((r) => /^reciters?$/i.test(q) || `${r.name} ${r.short} ${r.arabic}`.toLowerCase().includes(q.toLowerCase()))
     : [];
   const pageResults = q.length >= 2 ? PAGES.filter((p) => p.label.toLowerCase().includes(q.toLowerCase())) : [];
 
@@ -164,15 +165,11 @@ export function GlobalSearch() {
                   <Item
                     key={reciter.id}
                     value={`reciter-${reciter.id}`}
-                    onSelect={() => {
-                      setPreferredReciterId(reciter.id);
-                      toast.success(`Now listening with ${reciter.short}`);
-                      close();
-                    }}
+                    onSelect={() => go(`/reciters/${reciter.id}`)}
                   >
-                    <Mic2 className="h-4 w-4 text-muted-foreground" />
+                    <ReciterAvatar reciterId={reciter.id} className="h-9 w-9" />
                     <span className="flex-1 truncate">{reciter.name.replace(" (Default)", "")}</span>
-                    <span className="text-xs text-muted-foreground">{reciter.id === reciterId ? "Listening" : "Listen with"}</span>
+                    <span className="text-xs text-muted-foreground">{reciter.id === reciterId ? "Your reciter" : reciter.style}</span>
                   </Item>
                 ))}
               </CommandPrimitive.Group>
