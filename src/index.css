@@ -337,6 +337,7 @@
   /* Native controls (select lists, scrollbars) follow the theme. */
   :root, .dark, .theme-premium-gray { color-scheme: dark; }
   .light { color-scheme: light; }
+  .light .word-highlight { text-shadow: 0 0 12px hsl(var(--paper-highlight) / .18); }
   html[data-scroll-locked] {
     overflow: hidden !important;
   }
@@ -691,7 +692,7 @@
   /* Reader: one word of a verse, its meaning on hover, and verse ends. */
   .quran-word { cursor: pointer; border-radius: .375rem; transition: color .15s; }
   .quran-word:hover { color: hsl(var(--cover-medinan-ink)); }
-  .quran-word[data-highlighted] { color: hsl(157 46% 62%); }
+  .quran-word[data-highlighted] { color: hsl(var(--paper-highlight)); }
   .word-tip {
     position: fixed;
     z-index: 60;
@@ -716,8 +717,8 @@
   }
 
   .word-highlight {
-    color: hsl(157, 46%, 71%) !important;
-    text-shadow: 0 0 16px rgba(74, 222, 128, 0.45);
+    color: hsl(var(--paper-highlight)) !important;
+    text-shadow: 0 0 16px hsl(var(--paper-highlight) / .4);
     position: relative;
     z-index: 10;
     transition: all 0.2s ease-out;

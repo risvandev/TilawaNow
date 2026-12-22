@@ -63,10 +63,11 @@ export default function RootLayout({
         <link rel="preconnect" href="https://api.quran.com" />
         <link rel="dns-prefetch" href="https://verses.quran.com" />
         <link rel="dns-prefetch" href="https://api.quran.com" />
-        {/* Open or close the side panel before the first paint, so it doesn't jump. */}
+        {/* Swap a translation Quran.com withdrew for its replacement, and open or
+            close the side panel before the first paint, so it doesn't jump. */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{var s=localStorage.getItem("tilawa_sidebar_expanded");document.documentElement.dataset.sidebar=(s===null?matchMedia("(min-width: 1280px)").matches:s==="true")?"expanded":"rail"}catch(e){}`,
+            __html: `try{var t=localStorage.getItem("quranTranslation"),r={"131":"20","13":"79","111":"122"};if(t&&r[t])localStorage.setItem("quranTranslation",r[t])}catch(e){}try{var s=localStorage.getItem("tilawa_sidebar_expanded");document.documentElement.dataset.sidebar=(s===null?matchMedia("(min-width: 1280px)").matches:s==="true")?"expanded":"rail"}catch(e){}`,
           }}
         />
       </head>

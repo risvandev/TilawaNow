@@ -63,7 +63,7 @@ export default function LibraryPage() {
         </Link>
 
         <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-border p-5">
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-[1_1_15rem]">
             <h2 className="font-semibold text-foreground">Khatmah</h2>
             <p className="text-sm text-muted-foreground">
               {khatmahSurah && currentProgress

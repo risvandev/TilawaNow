@@ -391,7 +391,7 @@ const Dashboard = () => {
                           <p className="font-bold text-base text-foreground truncate">{activity.surah}</p>
                           <span className="text-xs font-semibold text-primary">· Ayah {activity.ayahs}</span>
                         </div>
-                        <p className="text-[11px] text-muted-foreground/60 font-medium mt-0.5">{activity.date}</p>
+                        <p className="text-[11px] text-muted-foreground font-medium mt-0.5">{activity.date}</p>
                       </div>
                     </div>
                   ))
@@ -435,7 +435,7 @@ const Dashboard = () => {
                  </div>
                  <div className="flex items-baseline gap-1">
                    <span className="text-3xl font-extrabold text-foreground tracking-tighter">{userStats.totalActiveDays}</span>
-                   <span className="text-xs font-semibold text-muted-foreground/60">days</span>
+                   <span className="text-xs font-semibold text-muted-foreground">days</span>
                  </div>
                </div>
                <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden mb-4">

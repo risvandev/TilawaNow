@@ -20,14 +20,14 @@ const SurahStoryPage = () => {
     const [loadingSurah, setLoadingSurah] = useState(true);
 
     // Persist translation settings
-    const [translationId, setTranslationId] = useState<number>(131);
+    const [translationId, setTranslationId] = useState<number>(20);
     const [script, setScript] = useState<string>("text_uthmani");
     const [settingsLoaded, setSettingsLoaded] = useState(false);
 
     // 0. Load settings from localStorage
     useEffect(() => {
         if (typeof window !== "undefined") {
-            const savedTranslationId = parseInt(localStorage.getItem("quranTranslation") || "131");
+            const savedTranslationId = parseInt(localStorage.getItem("quranTranslation") || "20");
             const savedScript = localStorage.getItem("quranScript") || "text_uthmani";
             setTranslationId(savedTranslationId);
             setScript(savedScript);
@@ -63,7 +63,7 @@ const SurahStoryPage = () => {
     useEffect(() => {
         if (verses.length === 0) return;
         const groupVerses = getGroupVerses(currentGroupIndex);
-        const combinedText = groupVerses.map(v => v.translations?.[0]?.text.replace(/<[^>]*>/g, "")).join(" ");
+        const combinedText = groupVerses.map(v => v.translations?.[0]?.text.replace(/<sup[^>]*>.*?<\/sup>/g, "").replace(/<[^>]*>/g, "")).join(" ");
         setStory(combinedText);
     }, [currentGroupIndex, verses]);
 
