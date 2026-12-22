@@ -1,39 +1,33 @@
 "use client";
 
 import Link from "next/link";
-import type { LucideIcon } from "lucide-react";
-import { ArrowLeft, BookOpen, Download, Github, Headphones, HandHeart, Lightbulb, Mail, Target } from "lucide-react";
+import { ArrowLeft, Github, HandHeart, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useSmartBack } from "@/hooks/use-smart-back";
 import { AVAILABLE_RECITERS } from "@/lib/quran-api";
 
-const FEATURES: { icon: LucideIcon; title: string; body: string; href: string }[] = [
+const FEATURES: { title: string; body: string; href: string }[] = [
   {
-    icon: Headphones,
     title: "Listen",
     body: `Whole surahs from ${AVAILABLE_RECITERS.length} reciters, each with a channel you can follow. Queue surahs, save playlists, and keep listening with the screen off.`,
     href: "/reciters",
   },
   {
-    icon: BookOpen,
     title: "Read",
     body: "Verse by verse with a translation and the meaning of each word, or the Mushaf pages as they are printed. The word being recited is highlighted as you listen.",
     href: "/read",
   },
   {
-    icon: Download,
     title: "Take it offline",
     body: "Download a surah's text, translation and recitation to this browser, then read and listen without a connection.",
     href: "/downloads",
   },
   {
-    icon: Lightbulb,
     title: "Understand",
     body: "Tafsir for every verse, short explanations of each surah, and an AI assistant for questions as you read.",
     href: "/explained/1",
   },
   {
-    icon: Target,
     title: "Keep going",
     body: "Pick up where you stopped, mark verses to come back to, and track a khatmah and your daily streak.",
     href: "/dashboard",
@@ -59,16 +53,11 @@ export default function AboutPage() {
 
       <section aria-labelledby="features" className="py-10">
         <h2 id="features" className="text-lg font-semibold text-foreground">What you can do</h2>
-        <ul className="mt-5 grid gap-3 sm:grid-cols-2">
-          {FEATURES.map(({ icon: Icon, title, body, href }) => (
-            <li key={title}>
-              <Link href={href} className="flex h-full gap-4 rounded-2xl border border-border bg-card p-5 transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-muted"><Icon className="h-5 w-5" /></span>
-                <span>
-                  <span className="block font-medium text-foreground">{title}</span>
-                  <span className="mt-1 block text-sm leading-relaxed text-muted-foreground">{body}</span>
-                </span>
-              </Link>
+        <ul className="mt-4 list-disc space-y-3 pl-5 text-[15px] leading-relaxed text-muted-foreground marker:text-muted-foreground/60">
+          {FEATURES.map(({ title, body, href }) => (
+            <li key={title} className="pl-1">
+              <Link href={href} className="font-medium text-foreground underline-offset-4 hover:underline">{title}</Link>
+              {": "}{body}
             </li>
           ))}
         </ul>
