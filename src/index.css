@@ -357,51 +357,6 @@
   }
   .bismillah-line > span { font-size: .82em; line-height: 1; }
 
-  /* Donate: a letter on mushaf paper, with a tear-off reply slip. */
-  .letter-sheet {
-    background: hsl(var(--paper));
-    color: hsl(var(--paper-ink));
-    border-radius: .375rem;
-    padding: .625rem;
-    box-shadow: 0 1px 2px rgb(0 0 0 / .25), 0 18px 40px -18px rgb(0 0 0 / .5);
-  }
-  .letter-frame {
-    border: 1px solid hsl(var(--paper-frame) / .55);
-    outline: 3px double hsl(var(--paper-frame) / .45);
-    outline-offset: 3px;
-    border-radius: .25rem;
-  }
-  .letter-body {
-    font-family: var(--font-amiri), Georgia, serif;
-    font-size: 1.1875rem;
-    line-height: 1.75;
-  }
-  .letter-muted { color: hsl(var(--paper-ink) / .68); }
-  .letter-rule { color: hsl(var(--paper-frame)); }
-  .reply-slip { border-top: 2px dashed hsl(var(--paper-frame) / .45); }
-  @media (min-width: 1024px) {
-    .reply-slip { border-top: 0; border-left: 2px dashed hsl(var(--paper-frame) / .45); }
-  }
-  .slip-choice {
-    border: 1px solid hsl(var(--paper-frame) / .55);
-    color: hsl(var(--paper-ink));
-    transition: background-color .15s, color .15s;
-  }
-  .slip-choice:hover { background: hsl(var(--paper-frame) / .12); }
-  .slip-choice[aria-checked="true"] { background: hsl(var(--paper-ink)); color: hsl(var(--paper)); border-color: hsl(var(--paper-ink)); }
-  .slip-input {
-    background: transparent;
-    border: 0;
-    border-bottom: 1px solid hsl(var(--paper-frame) / .7);
-    color: hsl(var(--paper-ink));
-  }
-  .slip-input::placeholder { color: hsl(var(--paper-ink) / .5); }
-  .slip-input:focus { outline: none; border-bottom-color: hsl(var(--paper-ink)); }
-  .slip-button { background: hsl(var(--paper-ink)); color: hsl(var(--paper)); }
-  .slip-button:hover:not(:disabled) { opacity: .9; }
-  .slip-button:disabled { opacity: .45; }
-  .letter-sheet :focus-visible { outline: 2px solid hsl(var(--paper-ink)); outline-offset: 2px; }
-
   /* Two facing pages on wide screens, odd pages on the right as in print. */
   .mushaf-book { container-type: inline-size; }
   @container (min-width: 1000px) {

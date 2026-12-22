@@ -6,7 +6,7 @@ import { MainLayout } from "@/components/layout/AppSidebar";
 import FocusMode from "@/components/player/FocusMode";
 import { LegacyImportPrompt } from "@/components/LegacyImportPrompt";
 
-const pagesWithoutSidebar = ["/privacy", "/terms", "/funding-policy"];
+const pagesWithoutSidebar = ["/privacy", "/terms", "/donate", "/funding-policy"];
 
 export function ClientLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
