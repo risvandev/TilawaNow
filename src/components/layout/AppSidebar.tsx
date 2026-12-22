@@ -14,6 +14,7 @@ import {
   Mail,
   Menu,
   Mic2,
+  MoreHorizontal,
   Search,
   Settings,
   Sparkles,
@@ -29,6 +30,7 @@ import { SaveToPlaylistDialog } from "@/components/listen/SaveToPlaylistDialog";
 import { ReciterAvatar } from "@/components/listen/ReciterAvatar";
 import { getReciterShortName } from "@/lib/quran-api";
 import { useUserData } from "@/lib/user-data/store";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 // --- Sidebar state ----------------------------------------------------------
 
@@ -234,6 +236,48 @@ const FollowingList = () => {
   );
 };
 
+// Pages that only the wide panel lists; the narrow panel reaches them through
+// "More". Settings is left out: it has its own button in the top bar.
+const railMoreNav = moreNav.filter((item) => item.path !== "/settings");
+
+const RailMoreMenu = () => {
+  const pathname = usePathname() ?? "/";
+  const active = railMoreNav.some((item) => isActivePath(pathname, item.path));
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger
+        className={cn(
+          "flex h-16 w-full flex-col items-center justify-center gap-1.5 rounded-xl text-[10px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted",
+          active ? "bg-muted font-medium text-foreground" : "text-foreground/80 hover:bg-muted/60",
+        )}
+      >
+        <MoreHorizontal className="h-5 w-5" strokeWidth={active ? 2.4 : 2} />
+        <span>More</span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="right" align="end" sideOffset={8} className="w-48 rounded-xl p-1.5">
+        {railMoreNav.map((item) => {
+          const Icon = item.icon;
+          const current = isActivePath(pathname, item.path);
+          return (
+            <DropdownMenuItem key={item.path} asChild className="h-10 gap-3 rounded-lg px-3 text-sm">
+              <Link href={item.path} aria-current={current ? "page" : undefined} className={cn(current && "bg-muted font-medium")}>
+                <Icon className="h-4 w-4" /> {item.label}
+              </Link>
+            </DropdownMenuItem>
+          );
+        })}
+        <div className="mt-1 flex border-t border-border px-1 pt-1">
+          {[["/privacy", "Privacy"], ["/terms", "Terms"], ["/funding-policy", "Funding"]].map(([href, label]) => (
+            <DropdownMenuItem key={href} asChild className="rounded-md px-2 py-1.5 text-xs text-muted-foreground">
+              <Link href={href}>{label}</Link>
+            </DropdownMenuItem>
+          ))}
+        </div>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+};
+
 const AppSidebar = ({ topOffset }: { topOffset: boolean }) => {
   // Both forms are always rendered; CSS (html[data-sidebar]) shows one, fades
   // between them and animates the width.
@@ -261,12 +305,14 @@ const AppSidebar = ({ topOffset }: { topOffset: boolean }) => {
           </div>
         </nav>
         <nav className="sidebar-rail space-y-0.5 pb-4 pt-1">
-          {[primaryNav, studyNav, moreNav].map((group, index) => (
+          {[primaryNav, studyNav].map((group, index) => (
             <div key={index} className="space-y-0.5">
               {index > 0 && <hr className="mx-3 my-2 border-border" />}
               {group.map((item) => <SidebarLink key={item.path} item={item} expanded={false} />)}
             </div>
           ))}
+          <hr className="mx-3 my-2 border-border" />
+          <RailMoreMenu />
         </nav>
       </div>
     </aside>
