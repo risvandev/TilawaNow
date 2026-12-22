@@ -1,7 +1,6 @@
 "use client";
 
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import ReactMarkdown from "react-markdown";
 import { toast } from "sonner";
@@ -123,45 +122,18 @@ const MessageItem = memo(function MessageItem({ message, streaming, canRetry, on
 
 /* ───────────────────────── Connect screen ───────────────────────── */
 
-function ConnectScreen({ ready, connecting, failed, onConnect, suggestions }: {
-  ready: boolean; connecting: boolean; failed: boolean; onConnect: () => void; suggestions: string[];
+function ConnectScreen({ ready, connecting, failed, onConnect }: {
+  ready: boolean; connecting: boolean; failed: boolean; onConnect: () => void;
 }) {
   return (
-    <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-5 py-10">
-      <div className="w-full max-w-md">
-        <span className="grid h-12 w-12 place-items-center rounded-2xl bg-muted"><Sparkles className="h-6 w-6" /></span>
-        <h1 className="mt-5 text-2xl font-bold tracking-tight text-foreground md:text-3xl">Ask AI about the Qur&rsquo;an</h1>
-        <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">
-          Ask what a verse means, what a surah is about, or where the Qur&rsquo;an speaks of something. Answers draw on the
-          verse text, its translation and Ibn Kathir&rsquo;s tafsir.
-        </p>
-
-        <ul className="mt-6 space-y-2 text-sm">
-          {suggestions.slice(0, 3).map((s) => (
-            <li key={s} className="rounded-2xl border border-border px-4 py-3 text-foreground/80">{s}</li>
-          ))}
-        </ul>
-
-        <div className="mt-8 rounded-2xl border border-border bg-card p-5">
-          <h2 className="font-medium text-foreground">Connect Puter to start</h2>
-          <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-            Ask AI runs on Puter, a free service. Sign in or create a Puter account once in the window that opens. Your
-            questions go to Puter, not to TilawaNow.
-          </p>
-          <Button onClick={onConnect} disabled={!ready || connecting} className="mt-4 h-11 w-full rounded-full text-[15px]">
-            {!ready ? <><Loader2 className="h-4 w-4 animate-spin" /> Loading</>
-              : connecting ? <><Loader2 className="h-4 w-4 animate-spin" /> Waiting for Puter…</>
-              : "Connect with Puter"}
-          </Button>
-          {failed && (
-            <p role="alert" className="mt-3 text-sm text-muted-foreground">
-              The Puter window closed before you signed in. Try again; if no window opens, allow pop-ups for this site.
-            </p>
-          )}
-        </div>
-        <p className="mt-4 text-center text-xs text-muted-foreground">
-          How Puter handles your questions is covered in the <Link href="/privacy" className="underline underline-offset-2">privacy policy</Link>.
-        </p>
+    <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-6 py-10">
+      <div className="w-full max-w-sm text-center">
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Ask AI</h1>
+        <p className="mt-2 text-sm text-muted-foreground">Runs on Puter, a free service.</p>
+        <Button onClick={onConnect} disabled={!ready || connecting} className="mt-6 h-11 w-full rounded-full">
+          {connecting ? <><Loader2 className="h-4 w-4 animate-spin" /> Waiting for Puter</> : "Connect with Puter"}
+        </Button>
+        {failed && <p role="alert" className="mt-3 text-sm text-muted-foreground">Not connected. Allow pop-ups and try again.</p>}
       </div>
     </div>
   );
@@ -431,7 +403,7 @@ export default function AIPage() {
   return (
     <div className="relative flex min-h-0 w-full flex-1 flex-col bg-background">
       {!signedIn ? (
-        <ConnectScreen ready={puterReady} connecting={connecting} failed={connectFailed} onConnect={connect} suggestions={suggestions} />
+        <ConnectScreen ready={puterReady} connecting={connecting} failed={connectFailed} onConnect={connect} />
       ) : (
         <>
           <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border px-4 md:px-6">
