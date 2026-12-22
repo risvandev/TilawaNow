@@ -92,8 +92,8 @@ const TOPICS: Topic[] = [
     title: "Listening",
     faqs: [
       faq("How do I listen to a surah?",
-        <>Tap any surah on the <To href="/">Home</To> page, or open it from <To href="/read">Read</To> and press <b>Listen</b>. The player stays at the bottom while you browse; tap it to open the full player with the queue, speed and sharing.</>,
-        "tap surah home read press listen player bottom full player queue speed share"),
+        <>Tap any surah on the <To href="/">Home</To> page, or open it from <To href="/read">Read</To> and press <b>Listen</b>. The player stays at the bottom while you browse; tap it to <b>Watch</b>: the verses on screen as they&rsquo;re recited, with repeat, speed, volume, full screen and what plays next.</>,
+        "tap surah home read press listen player bottom watch video full screen queue up next speed repeat volume share"),
       faq("How do I change the reciter?",
         <>Open <To href="/reciters">Reciters</To> and pick one, or choose your default in <To href="/settings#listening">Settings → Listening</To>. The default is used for surahs, single verses and downloads.</>,
         "change reciter default settings listening"),

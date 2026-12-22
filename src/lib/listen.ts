@@ -111,7 +111,7 @@ async function fetchAudioVerses(surahId: number, reciterId: number): Promise<Aud
 
 /**
  * Returns play(surah) which loads the recitation with the reader's text and
- * translation (for the full player's captions) and starts it. Must be called
+ * translation and starts it. Must be called
  * from a click so mobile browsers allow audio.
  */
 export function usePlaySurah() {
