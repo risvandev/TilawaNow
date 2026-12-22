@@ -33,7 +33,7 @@ const FundingPolicy = () => {
             Currently, the project runs on free-tier hosting (Vercel), is served from a vercel.app subdomain, and uses the Quran.com API as its primary data source.
           </p>
           <p>
-            As our community and traffic grow, we must shift to paid, fast, and reliable resources. Your funding directly helps us purchase a dedicated domain name, upgrade our hosting, and build new features such as offline listening, reciter channels and playlists.
+            As our community and traffic grow, we must shift to paid, fast, and reliable resources. Your funding directly helps us purchase a dedicated domain name, upgrade our hosting, and keep improving what is already here (listening, offline downloads, reciter channels, playlists and Ask AI) and build what comes next.
           </p>
           <p>
             Since all received contributions are voluntary tips allocated directly to these hosting and development costs, all transactions are final and non-refundable.
@@ -69,7 +69,7 @@ const FundingPolicy = () => {
             You are always in control of your monthly donations. There is no minimum commitment, and monthly support can be cancelled at any time with no questions asked.
           </p>
           <p>
-            You can easily remove or cancel your subscription directly from your bank's app (or UPI apps for users in India). Alternatively, you can reach out to us via email or our <Link href="/contact" className="underline text-foreground">Contact page</Link> and we will cancel it for you immediately.
+            You can easily remove or cancel your subscription directly from your bank's app (or UPI apps for users in India). Alternatively, you can reach out to us by email (risvandev@gmail.com), on WhatsApp (+91 88484 60715), or through our <Link href="/contact" className="underline text-foreground">Contact page</Link> and we will cancel it for you immediately.
           </p>
         </div>
       )
@@ -124,14 +124,14 @@ const FundingPolicy = () => {
             <h1 className="text-4xl md:text-6xl font-black tracking-tight mb-8">Funding Policy.</h1>
             <div className="flex items-center gap-4 text-xs font-mono text-muted-foreground uppercase bg-muted/50 w-fit px-4 py-2 rounded-md border border-border/50">
               <Info className="w-3 h-3" />
-              <span>Transparency & Trust</span>
+              <span>Updated December 22, 2026</span>
             </div>
           </header>
 
           <div className="space-y-16 text-muted-foreground leading-relaxed text-sm md:text-base">
             
             <p className="text-lg md:text-xl font-medium text-foreground leading-relaxed mb-12">
-              TilawaNow is built with a simple, uncompromising vision: to create the most beautiful, distraction-free environment for reading and reflecting on the Qur'an.
+              TilawaNow is built with a simple, uncompromising vision: to create the most beautiful, distraction-free place to listen to, read and reflect on the Qur'an.
             </p>
 
             <div className="space-y-24">

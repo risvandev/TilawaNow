@@ -63,6 +63,12 @@ export default function RootLayout({
         <link rel="preconnect" href="https://api.quran.com" />
         <link rel="dns-prefetch" href="https://verses.quran.com" />
         <link rel="dns-prefetch" href="https://api.quran.com" />
+        {/* Open or close the side panel before the first paint, so it doesn't jump. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{var s=localStorage.getItem("tilawa_sidebar_expanded");document.documentElement.dataset.sidebar=(s===null?matchMedia("(min-width: 1280px)").matches:s==="true")?"expanded":"rail"}catch(e){}`,
+          }}
+        />
       </head>
       <body className={inter.className} suppressHydrationWarning>
         <Providers>

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ChevronLeft, Clock, Mail } from "lucide-react";
 import { useSmartBack } from "@/hooks/use-smart-back";
 
-const EFFECTIVE_DATE = "December 18, 2026";
+const EFFECTIVE_DATE = "December 22, 2026";
 const CONTACT_EMAIL = "risvandev@gmail.com";
 
 const List = ({ children }: { children: React.ReactNode }) => (
@@ -27,11 +27,11 @@ const sections: { title: string; content: React.ReactNode }[] = [
       <div className="space-y-4">
         <p>TilawaNow is free to use. It currently offers:</p>
         <List>
-          <li>Reading the Qur’an with translations, scripts and word-by-word meanings</li>
-          <li>Listening to recitations from several reciters</li>
+          <li>Listening to recitations from several reciters, with reciter channels, a queue and playlists</li>
+          <li>Reading the Qur’an verse by verse, with translations, scripts and word-by-word meanings, or as Mushaf pages</li>
           <li>Downloading surahs to read and listen offline</li>
           <li>Reading progress, streaks, marks and Khatmah tracking, saved on your device</li>
-          <li>AI-assisted explanations</li>
+          <li>AI-assisted answers and explanations (Ask AI)</li>
           <li>Optional donations</li>
         </List>
         <p>We may add, change or remove features at any time.</p>
@@ -142,8 +142,8 @@ const sections: { title: string; content: React.ReactNode }[] = [
     title: "Third-party services",
     content: (
       <p>
-        TilawaNow relies on services we don’t control, including Quran.com / Quran Foundation, Puter, Google Fonts,
-        Razorpay and Vercel. We aren’t responsible for their availability, accuracy or practices. Their own terms and
+        TilawaNow relies on services we don’t control, including Quran.com / Quran Foundation, Puter, Razorpay and
+        Vercel. We aren’t responsible for their availability, accuracy or practices. Their own terms and
         privacy policies apply when you use them.
       </p>
     ),
@@ -225,6 +225,10 @@ const sections: { title: string; content: React.ReactNode }[] = [
         <a href={`mailto:${CONTACT_EMAIL}`} className="font-semibold text-primary hover:underline inline-flex items-center gap-2">
           <Mail className="w-4 h-4" /> {CONTACT_EMAIL}
         </a>
+        <p>
+          WhatsApp:{" "}
+          <a href="https://wa.me/918848460715" target="_blank" rel="noopener noreferrer" className="font-semibold text-primary hover:underline">+91 88484 60715</a>
+        </p>
       </div>
     ),
   },

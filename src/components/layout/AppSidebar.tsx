@@ -53,15 +53,17 @@ export const SidebarProvider = ({ children }: { children: ReactNode }) => {
   const [isExpanded, setExpandedState] = useState(false);
   const [isSearchOpen, setSearchOpen] = useState(false);
 
-  // Expanded by default on wide screens; the reader's choice is remembered.
+  // A script in <head> sets html[data-sidebar] before the first paint (expanded
+  // by default on wide screens, then the reader's choice). CSS draws the panel
+  // from that attribute, so it never jumps; this state only mirrors it.
   useEffect(() => {
-    const saved = localStorage.getItem(EXPANDED_KEY);
-    setExpandedState(saved === null ? window.matchMedia("(min-width: 1280px)").matches : saved === "true");
+    setExpandedState(document.documentElement.dataset.sidebar === "expanded");
   }, []);
 
   const setIsExpanded = useCallback((value: boolean) => {
     setExpandedState(value);
-    localStorage.setItem(EXPANDED_KEY, String(value));
+    document.documentElement.dataset.sidebar = value ? "expanded" : "rail";
+    try { localStorage.setItem(EXPANDED_KEY, String(value)); } catch { /* storage blocked */ }
   }, []);
 
   // "/" or Ctrl/Cmd+K opens search, as on most video sites.
@@ -233,19 +235,18 @@ const FollowingList = () => {
 };
 
 const AppSidebar = ({ topOffset }: { topOffset: boolean }) => {
-  const { isExpanded } = useSidebar();
-
+  // Both forms are always rendered; CSS (html[data-sidebar]) shows one, fades
+  // between them and animates the width.
   return (
     <aside
       aria-label="Main navigation"
       className={cn(
-        "sticky hidden shrink-0 overflow-y-auto overscroll-contain scrollbar-hide md:block",
+        "app-sidebar sticky hidden shrink-0 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide md:block",
         topOffset ? "top-14 h-[calc(100dvh-3.5rem)]" : "top-0 h-dvh",
-        isExpanded ? "w-60 px-3" : "w-[72px] px-1",
       )}
     >
-      {isExpanded ? (
-        <nav className="flex min-h-full flex-col pb-4 pt-2">
+      <div className="relative min-h-full">
+        <nav className="sidebar-full flex min-h-full flex-col pb-4 pt-2">
           <div className="space-y-0.5">{primaryNav.map((item) => <SidebarLink key={item.path} item={item} expanded />)}</div>
           <FollowingList />
           <hr className="my-3 border-border" />
@@ -259,11 +260,10 @@ const AppSidebar = ({ topOffset }: { topOffset: boolean }) => {
             <p className="mt-2">Free and open source.</p>
           </div>
         </nav>
-      ) : (
-        <nav className="space-y-0.5 pt-1">
+        <nav className="sidebar-rail space-y-0.5 pt-1">
           {[...primaryNav, ...studyNav].map((item) => <SidebarLink key={item.path} item={item} expanded={false} />)}
         </nav>
-      )}
+      </div>
     </aside>
   );
 };

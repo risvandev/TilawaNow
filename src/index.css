@@ -237,6 +237,21 @@
 
   /* While a dialog locks the body, ScrollLockSync locks <html> too. (An
      html:has() rule did this, but made every DOM change restyle the page.) */
+  /* Side panel: html[data-sidebar] is set before the first paint. The width
+     animates and the wide and narrow forms fade into each other. */
+  .app-sidebar { width: 72px; transition: width .22s cubic-bezier(.2, 0, 0, 1); }
+  html[data-sidebar="expanded"] .app-sidebar { width: 240px; }
+  .sidebar-full { width: 240px; padding: 0 12px; }
+  .sidebar-rail { position: absolute; top: 0; left: 0; width: 72px; padding: 0 4px; }
+  .sidebar-full, .sidebar-rail { transition: opacity .16s ease, visibility .16s; }
+  html:not([data-sidebar="expanded"]) .sidebar-full,
+  html[data-sidebar="expanded"] .sidebar-rail {
+    position: absolute; top: 0; left: 0; opacity: 0; visibility: hidden; pointer-events: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .app-sidebar, .sidebar-full, .sidebar-rail { transition: none; }
+  }
+
   /* Keep the scrollbar's space while a menu or dialog locks scrolling, so
      the page doesn't jump sideways when it opens and closes. */
   html {
